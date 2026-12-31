@@ -81,3 +81,9 @@ Focused local checks on clean source snapshots passed. The framework had 194 pas
 
 - [ ] Compare two saved matrices by stable build key and report newly introduced, resolved, and changed membership of differences over their comparable intersection. Test A/A/A → A/B/A, A/B/A → B/A/A and A/B/A → B/B/B with coverage changes reported separately. Add application-scoped operation selection separately.
 - [ ] Before tagging `v1`, use the user-published stable checker containing the accepted CLI contract in place of any development wheel. Rerun manifest checks, the offline runner example and the SoftHSM2 smoke workflow with that exact release. Treat Action tagging, legacy workflow migration, PR #26 disposition and archive as release decisions after the pilot. Keep the existing Action available throughout qualification.
+
+## Local implementation checkpoint
+
+`pkcs11-check` commit `155718bd2` on `feat/ci-reports` supplies `pkcs11-check ci`, offline directory comparison, and the decision and report bundle consumed by the two Actions. The branch is available in the framework worktree `.worktrees/ci-command`. Local test fixtures cover exact case identity, missing and contradictory journal evidence, reviewed exceptions, grouped findings, and incomplete matrices. The checker wheel builds and the saved-report comparison runs from an installed wheel on Python 3.12.
+
+The Linux SoftHSM2 checks exercised one-token runs, a strict baseline round trip, and three files distributed to three independent stores. A full profile returned 367 passing measurements, 634 skips, and two failed cases without terminal observations. The CI integration retained the successful test and reported the profile incomplete. These are local results. Hosted cache and artifact behavior, Windows and macOS, the broader provider matrix, and release publication still need their own receipts.

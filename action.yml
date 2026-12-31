@@ -1,0 +1,312 @@
+name: p11lab/check
+description: Run pkcs11-check and publish its CI report
+author: p11lab
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  module:
+    description: Path to the PKCS#11 module
+    required: true
+  id:
+    description: Stable variant or build identifier for this report
+    required: false
+    default: ""
+  sha:
+    description: Subject checkout SHA. Defaults to github.sha.
+    required: false
+    default: ""
+  ref-kind:
+    description: head or merge. Pull requests default to merge.
+    required: false
+    default: ""
+  pin:
+    description: User PIN. Pass a secret through this input. It is exposed only to the checker process.
+    required: false
+    default: ""
+  slot:
+    description: Token-present slot index
+    required: false
+    default: ""
+  uri:
+    description: PKCS#11 URI for the target
+    required: false
+    default: ""
+  worker-config:
+    description: TOML file describing independent workers
+    required: false
+    default: ""
+  workers:
+    description: Number of workers to use
+    required: false
+    default: ""
+  profile:
+    description: off or full
+    required: false
+    default: "off"
+  marker:
+    description: Pytest marker expression
+    required: false
+    default: ""
+  match:
+    description: Pytest -k expression
+    required: false
+    default: ""
+  interface:
+    description: PKCS#11 interface selection
+    required: false
+    default: ""
+  fetch-data:
+    description: Vector sources requested from pkcs11-check
+    required: false
+    default: ""
+  data-dir:
+    description: Dedicated directory containing verified test vectors
+    required: false
+    default: ""
+  known-failures:
+    description: Reviewed known-failures file
+    required: false
+    default: ""
+  baseline:
+    description: Report directory or exact base, branch:name, tag:name, or release reference
+    required: false
+    default: ""
+  since:
+    description: Optional display-only report directory or exact reference
+    required: false
+    default: ""
+  require-baseline:
+    description: Require a valid exact baseline
+    required: false
+    default: "false"
+  fail-on-findings:
+    description: auto, true, or false
+    required: false
+    default: auto
+  summary:
+    description: folded, full, or false
+    required: false
+    default: folded
+  crypto-backend:
+    description: Actual crypto backend and version metadata
+    required: false
+    default: ""
+  backend-family:
+    description: Stable crypto backend family metadata
+    required: false
+    default: ""
+  build:
+    description: Public build configuration identifier
+    required: false
+    default: ""
+  checker:
+    description: Package spec or local wheel/path for pkcs11-check
+    required: false
+    default: installed
+  artifact-name:
+    description: Workflow artifact name
+    required: false
+    default: ""
+  cache-baseline:
+    description: Save a complete report to the exact runner cache on trusted push or release events
+    required: false
+    default: "false"
+  cache-namespace:
+    description: Explicit namespace for an intentionally stable baseline cache
+    required: false
+    default: ""
+  cache-fingerprint:
+    description: Caller-pinned cache fingerprint for a mutable or local checker
+    required: false
+    default: ""
+
+outputs:
+  result:
+    description: pass, fail, or error
+    value: ${{ steps.run.outputs.result }}
+  incomplete:
+    description: Whether the checker marked the run incomplete
+    value: ${{ steps.run.outputs.incomplete }}
+  regressions:
+    description: Number of confirmed regressions, when available
+    value: ${{ steps.run.outputs.regressions }}
+  report-dir:
+    description: Absolute report directory
+    value: ${{ steps.run.outputs.report-dir }}
+  artifact-url:
+    description: Uploaded artifact URL
+    value: ${{ steps.upload.outputs.artifact-url }}
+  reference:
+    description: Resolved baseline status
+    value: ${{ steps.run.outputs.reference }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv
+      if: ${{ inputs.checker != 'installed' }}
+      uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      with:
+        version: "0.9.17"
+        python-version: "3.12"
+        enable-cache: true
+
+    - name: Look up KAT snapshot
+      id: kat
+      if: ${{ inputs.fetch-data == 'all' && inputs.data-dir == '' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        P11LAB_CHECKER: ${{ inputs.checker }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/kat.sh"
+
+    - name: Restore KAT snapshot
+      id: restore-kat
+      if: ${{ steps.kat.outputs.kat-key != '' }}
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.kat.outputs.kat-key }}
+        path: ${{ steps.kat.outputs.kat-dir }}
+
+    - name: Prepare exact reference cache keys
+      id: cache
+      shell: bash
+      env:
+        P11LAB_CHECKER: ${{ inputs.checker }}
+        P11LAB_ID: ${{ inputs.id }}
+        P11LAB_SHA: ${{ github.sha }}
+        P11LAB_SHA_OVERRIDE: ${{ inputs.sha }}
+        P11LAB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        P11LAB_BASELINE: ${{ inputs.baseline }}
+        P11LAB_SINCE: ${{ inputs.since }}
+        P11LAB_CACHE_NAMESPACE: ${{ inputs.cache-namespace }}
+        P11LAB_CACHE_FINGERPRINT: ${{ inputs.cache-fingerprint }}
+        P11LAB_KAT_KEY: ${{ steps.kat.outputs.kat-key }}
+        P11LAB_MARKER: ${{ inputs.marker }}
+        P11LAB_MATCH: ${{ inputs.match }}
+        P11LAB_INTERFACE: ${{ inputs.interface }}
+        P11LAB_PROFILE: ${{ inputs.profile }}
+        P11LAB_BUILD: ${{ inputs.build }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/cache.sh"
+
+    - name: Restore exact baseline report cache
+      id: restore-baseline
+      if: ${{ steps.cache.outputs.baseline-sha != '' }}
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+      with:
+        path: ${{ steps.cache.outputs.baseline-path }}
+        key: ${{ steps.cache.outputs.baseline-key }}
+
+    - name: Restore exact since report cache
+      id: restore-since
+      if: ${{ steps.cache.outputs.since-sha != '' && steps.cache.outputs.since-sha != steps.cache.outputs.baseline-sha }}
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+      with:
+        path: ${{ steps.cache.outputs.since-path }}
+        key: ${{ steps.cache.outputs.since-key }}
+
+    - name: Run pkcs11-check CI
+      id: run
+      shell: bash
+      env:
+        P11LAB_CHECKER: ${{ inputs.checker }}
+        P11LAB_MODULE: ${{ inputs.module }}
+        P11LAB_PREPARED_CHECKER: ${{ steps.kat.outputs.checker-bin }}
+        P11LAB_KAT_DIR: ${{ steps.kat.outputs.kat-dir }}
+        P11LAB_KAT_HIT: ${{ steps.restore-kat.outcome == 'success' && steps.restore-kat.outputs.cache-hit == 'true' }}
+        P11LAB_ID: ${{ inputs.id }}
+        P11LAB_SHA: ${{ github.sha }}
+        P11LAB_SHA_OVERRIDE: ${{ inputs.sha }}
+        P11LAB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        P11LAB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        P11LAB_BASELINE_CACHE_HIT: ${{ steps.restore-baseline.outcome == 'success' && steps.restore-baseline.outputs.cache-hit == 'true' }}
+        P11LAB_BASELINE_SHA: ${{ steps.cache.outputs.baseline-sha }}
+        P11LAB_BASELINE_STATUS: ${{ steps.cache.outputs.baseline-status }}
+        P11LAB_SINCE_CACHE_HIT: ${{ (steps.cache.outputs.since-sha == steps.cache.outputs.baseline-sha && steps.restore-baseline.outcome == 'success' && steps.restore-baseline.outputs.cache-hit == 'true') || (steps.restore-since.outcome == 'success' && steps.restore-since.outputs.cache-hit == 'true') }}
+        P11LAB_SINCE_SHA: ${{ steps.cache.outputs.since-sha }}
+        P11LAB_SINCE_STATUS: ${{ steps.cache.outputs.since-status }}
+        P11LAB_EVENT_NAME: ${{ github.event_name }}
+        P11LAB_REF_KIND: ${{ inputs.ref-kind }}
+        P11LAB_PIN: ${{ inputs.pin }}
+        P11LAB_SLOT: ${{ inputs.slot }}
+        P11LAB_URI: ${{ inputs.uri }}
+        P11LAB_WORKER_CONFIG: ${{ inputs.worker-config }}
+        P11LAB_WORKERS: ${{ inputs.workers }}
+        P11LAB_PROFILE: ${{ inputs.profile }}
+        P11LAB_MARKER: ${{ inputs.marker }}
+        P11LAB_MATCH: ${{ inputs.match }}
+        P11LAB_INTERFACE: ${{ inputs.interface }}
+        P11LAB_FETCH_DATA: ${{ inputs.fetch-data }}
+        P11LAB_DATA_DIR: ${{ inputs.data-dir }}
+        P11LAB_KNOWN_FAILURES: ${{ inputs.known-failures }}
+        P11LAB_BASELINE: ${{ inputs.baseline }}
+        P11LAB_SINCE: ${{ inputs.since }}
+        P11LAB_REQUIRE_BASELINE: ${{ inputs.require-baseline }}
+        P11LAB_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        P11LAB_SUMMARY: ${{ inputs.summary }}
+        P11LAB_CRYPTO_BACKEND: ${{ inputs.crypto-backend }}
+        P11LAB_BACKEND_FAMILY: ${{ inputs.backend-family }}
+        P11LAB_BUILD: ${{ inputs.build }}
+        P11LAB_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        P11LAB_CACHE_BASELINE: ${{ inputs.cache-baseline }}
+        P11LAB_CACHE_ROOT: ${{ steps.cache.outputs.cache-root }}
+        P11LAB_CACHE_KEY: ${{ steps.cache.outputs.cache-key }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run-ci.sh"
+
+    - name: Save verified KAT snapshot
+      if: ${{ always() && github.event_name == 'push' && steps.run.outputs.kat-save-dir != '' }}
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.kat.outputs.kat-key }}
+        path: ${{ steps.run.outputs.kat-save-dir }}
+
+    - name: Save complete baseline report cache
+      if: ${{ always() && inputs.cache-baseline == 'true' && steps.run.outputs.cache-root != '' && (github.event_name == 'push' || github.event_name == 'release') }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+      continue-on-error: true
+      with:
+        path: ${{ steps.run.outputs.cache-root }}
+        key: ${{ steps.run.outputs.cache-key }}
+
+    - name: Upload report
+      id: upload
+      if: ${{ always() && steps.run.outputs.report-dir != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name || steps.run.outputs.artifact-name || format('pkcs11-check-{0}-{1}', github.run_id, github.job) }}
+        path: ${{ steps.run.outputs.report-dir }}/publish
+        if-no-files-found: error
+
+    - name: Publish job summary
+      if: ${{ always() }}
+      shell: bash
+      env:
+        P11LAB_REPORT_DIR: ${{ steps.run.outputs.report-dir }}
+        P11LAB_SUMMARY: ${{ inputs.summary }}
+        P11LAB_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: |
+        if [[ "$P11LAB_SUMMARY" != false && -f "$P11LAB_REPORT_DIR/summary.md" ]]; then
+          cat "$P11LAB_REPORT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$P11LAB_ARTIFACT_URL" ]]; then
+            printf '\n[Full report artifact](%s)\n' "$P11LAB_ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+
+    - name: Return checker result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        P11LAB_EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+        P11LAB_UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+      run: |
+        if [[ "$P11LAB_UPLOAD_OUTCOME" != success && "$P11LAB_UPLOAD_OUTCOME" != skipped ]]; then
+          echo "::error::report artifact publication failed"
+          exit 1
+        fi
+        exit "${P11LAB_EXIT_CODE:-2}"

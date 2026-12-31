@@ -1,0 +1,145 @@
+name: p11lab/check/compare
+description: Compare saved pkcs11-check reports
+author: p11lab
+
+inputs:
+  reports:
+    description: Newline-separated report directories
+    required: false
+    default: ""
+  artifacts:
+    description: Workflow artifact glob, for example pkcs11-*
+    required: false
+    default: ""
+  baseline:
+    description: Optional baseline report directory
+    required: false
+    default: ""
+  expected:
+    description: JSON array of expected report IDs
+    required: false
+    default: ""
+  jobs-result:
+    description: Result of the matrix job, usually needs.<job>.result
+    required: false
+    default: ""
+  require-baseline:
+    description: Require a valid exact baseline
+    required: false
+    default: "false"
+  fail-on-findings:
+    description: auto, true, or false
+    required: false
+    default: auto
+  summary:
+    description: folded, full, or false
+    required: false
+    default: folded
+  checker:
+    description: Package spec or local wheel/path for pkcs11-check
+    required: false
+    default: installed
+  artifact-name:
+    description: Name for the comparison report artifact
+    required: false
+    default: ""
+
+outputs:
+  result:
+    description: pass, fail, or error
+    value: ${{ steps.compare.outputs.result }}
+  incomplete:
+    description: Whether the comparison is incomplete
+    value: ${{ steps.compare.outputs.incomplete }}
+  regressions:
+    description: Number of confirmed regressions
+    value: ${{ steps.compare.outputs.regressions }}
+  report-dir:
+    description: Absolute comparison report directory
+    value: ${{ steps.compare.outputs.report-dir }}
+  artifact-url:
+    description: Uploaded comparison artifact URL
+    value: ${{ steps.upload.outputs.artifact-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare input directory
+      id: prepare
+      shell: bash
+      run: |
+        dir=$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is not set}/p11lab-check-inputs.XXXXXX")
+        printf 'input-dir=%s\n' "$dir" >> "$GITHUB_OUTPUT"
+
+    - name: Download report artifacts
+      id: download
+      if: ${{ inputs.artifacts != '' }}
+      continue-on-error: true
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ inputs.artifacts }}
+        path: ${{ steps.prepare.outputs.input-dir }}
+        merge-multiple: false
+
+    - name: Set up uv
+      if: ${{ inputs.checker != 'installed' }}
+      uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      with:
+        version: "0.9.17"
+        python-version: "3.12"
+        enable-cache: true
+
+    - name: Compare reports
+      id: compare
+      shell: bash
+      env:
+        P11LAB_REPORTS: ${{ inputs.reports }}
+        P11LAB_ARTIFACTS: ${{ inputs.artifacts }}
+        P11LAB_BASELINE: ${{ inputs.baseline }}
+        P11LAB_EXPECTED: ${{ inputs.expected }}
+        P11LAB_JOBS_RESULT: ${{ inputs.jobs-result }}
+        P11LAB_DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+        P11LAB_REQUIRE_BASELINE: ${{ inputs.require-baseline }}
+        P11LAB_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        P11LAB_SUMMARY: ${{ inputs.summary }}
+        P11LAB_CHECKER: ${{ inputs.checker }}
+        P11LAB_INPUT_DIR: ${{ steps.prepare.outputs.input-dir }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/compare.sh"
+
+    - name: Upload comparison report
+      id: upload
+      if: ${{ always() && steps.compare.outputs.report-dir != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name || steps.compare.outputs.artifact-name || format('pkcs11-check-compare-{0}', github.run_id) }}
+        path: ${{ steps.compare.outputs.report-dir }}/publish
+        if-no-files-found: error
+
+    - name: Publish job summary
+      if: ${{ always() }}
+      shell: bash
+      env:
+        P11LAB_REPORT_DIR: ${{ steps.compare.outputs.report-dir }}
+        P11LAB_SUMMARY: ${{ inputs.summary }}
+        P11LAB_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: |
+        if [[ "$P11LAB_SUMMARY" != false && -f "$P11LAB_REPORT_DIR/summary.md" ]]; then
+          cat "$P11LAB_REPORT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$P11LAB_ARTIFACT_URL" ]]; then
+            printf '\n[Full report artifact](%s)\n' "$P11LAB_ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+
+    - name: Return comparison result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        P11LAB_EXIT_CODE: ${{ steps.compare.outputs.exit-code }}
+        P11LAB_UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+      run: |
+        if [[ "$P11LAB_UPLOAD_OUTCOME" != success && "$P11LAB_UPLOAD_OUTCOME" != skipped ]]; then
+          echo "::error::comparison artifact publication failed"
+          exit 1
+        fi
+        exit "${P11LAB_EXIT_CODE:-2}"
