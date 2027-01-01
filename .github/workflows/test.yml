@@ -165,7 +165,7 @@ jobs:
         run: |
           cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$SOFTHSM2"
           cmake --build build --parallel
-          cmake --install build
+          sudo cmake --install build  # one file goes to /etc
       - name: Make two tokens
         id: tokens
         env:
