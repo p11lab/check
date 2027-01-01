@@ -56,12 +56,19 @@ def write_report(
     base, base_words = baseline or ("none", "")
     old, old_words = since or ("none", "")
     interrupted = bool(detail)
+    deviations = os.environ.get("STANDIN_DEVIATIONS", "")
+    review = bool(deviations) and result == "pass"
+    told = f"REVIEW · 100% new: {deviations} deviations" if review else ""
     headline = " - ".join(
-        x for x in (f"CI {'PASS' if result == 'pass' else 'FAIL'}", variant, base, detail) if x
+        x
+        for x in (f"CI {'PASS' if result == 'pass' else 'FAIL'}", told, variant, base, detail)
+        if x
     )
     values = {"result": result, "incomplete": str(interrupted).lower(), "regressions": "0"}
-    values |= {"finished": str(finished).lower()}
+    values |= {"finished": str(finished).lower(), "review": str(review).lower()}
     values |= dict.fromkeys(COUNTS, "1")
+    if deviations:
+        values |= {"failed": "0", "xfailed": deviations}
     values |= {"baseline-status": base, "since-status": old}
     values |= {"usable-as-baseline": str(result != "error" and not interrupted).lower()}
     values |= {"headline": headline}

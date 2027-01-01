@@ -50,6 +50,31 @@ def test_a_bad_result_fails_the_step_after_the_report_is_published(world, verdic
     assert "# CI FAIL" in result.summary
 
 
+@pytest.mark.parametrize("findings", ["auto", "true", "false"])
+def test_a_green_run_with_deviations_says_so(world, findings):
+    """Nobody opens the page of a green run, so GitHub shows a warning beside it."""
+    inputs = {"fail-on-findings": findings}
+    result = world.check(world.push(world.commit()), inputs=inputs, STANDIN_DEVIATIONS="12413")
+    assert result.success, result.log
+    assert result.outputs["result"] == "pass" and result.outputs["review"] == "true"
+    assert result.outputs["failed"] == "0" and result.outputs["xfailed"] == "12413"
+    warning = "::warning title=PKCS #11::CI PASS - REVIEW · 100%25 new: 12413 deviations"
+    assert warning in result.log and "::error" not in result.log
+
+
+def test_a_run_with_nothing_to_look_at_is_quiet(world):
+    result = world.check(world.push(world.commit()))
+    assert result.outputs["review"] == "false"
+    assert "::warning" not in result.log and "::error" not in result.log
+
+
+def test_a_red_run_has_an_error_and_no_warning(world):
+    github = world.push(world.commit())
+    result = world.check(github, STANDIN_RESULT="fail", STANDIN_DEVIATIONS="3")
+    assert result.outputs["review"] == "false"
+    assert "::error title=PKCS #11::CI FAIL" in result.log and "::warning" not in result.log
+
+
 def test_each_input_reaches_the_checker_as_its_option(world):
     (world.workspace / "workers.toml").touch()
     given = {

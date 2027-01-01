@@ -55,8 +55,8 @@ Only `module` is needed.
 | `interface` | Version of the PKCS #11 interface |
 | `profile` | `full` also measures what each mechanism does |
 | `fetch-data`, `data-dir` | Known-answer vectors: `all` or names such as `wycheproof cctv`, or your own folder |
-| `fail-on-findings` | `auto` (default): fail if it is worse than the baseline. `true`: for each failed test. `false`: never |
-| `known-failures` | List of reviewed failures. Each report has a `known-failures.toml` to start from |
+| `fail-on-findings` | What makes the step red: `auto` (default), `true` or `false`, see "What the results mean" |
+| `known-failures` | List of reviewed failures and deviations, which are then no news. Each report has a `known-failures.toml` to start from |
 | `baseline`, `since` | Earlier reports to compare with, see below |
 | `require-baseline`, `save-baseline` | `true` fails without a usable baseline; `auto`, `true` or `false` for saving |
 | `id` | Name of this build. Empty: the job and its matrix values |
@@ -66,10 +66,34 @@ Only `module` is needed.
 | `artifact-name` | Name of the report. Empty: `pkcs11-check-` and the id |
 | `checker` | Version, wheel or folder of pkcs11-check. Default: the newest 0.x from 0.5.2. `installed`: the one on `PATH`, for runners without a network |
 
-A crash, a hang or a lost token always fails, whatever `fail-on-findings` says.
+## What the results mean
 
-**Without a baseline, `auto` is green although tests fail**: nobody knows yet whether that is new,
-so the page says REVIEW. To make it red, either
+- **passed**: the module did what the standard says.
+- **failed**: the module did something wrong.
+- **deviation** (`xfailed` in the outputs): the module differs from the standard in a milder way. For
+  example, it offers a mechanism and then refuses it with a clean error. Nobody expects that, and
+  it is not OK: look at it.
+- **skipped**: not tested, for example because the module does not offer it.
+
+| `fail-on-findings` | `auto` | `true` | `false` |
+|---|---|---|---|
+| Passed in the baseline, and now a failure, a deviation or skipped | red | red | warning |
+| Another failure, new or old, or without a baseline | warning | red | warning |
+| Another deviation, new or old, or without a baseline | warning | warning | warning |
+| A failed test that the list of `known-failures`, if you give one, does not have | red | red | warning |
+| A failure or deviation in that list | green | green | green |
+| A crash, a hang, a lost token or an incomplete run | red | red | red |
+
+A warning is a green step with `review` = `true`. GitHub shows the heading beside the run, and the
+page says what to look at. The page has the causes of the failures and of the deviations, because
+many tests can show one fault.
+
+The `known-failures.toml` of a report has the failed tests only. A deviation that you have looked at
+and accept can be added
+[in the same form](https://github.com/mingulov/pkcs11-check/blob/main/docs/ci.md#failures-and-deviations).
+
+**Without a baseline, `auto` is green although tests fail**: nobody knows yet whether that is new.
+To make it red, either
 
 - set `fail-on-findings: "true"`: each failed test is red;
 - or give a list of `known-failures`: each failed test that is not in it is red;
@@ -77,9 +101,11 @@ so the page says REVIEW. To make it red, either
 
 ## Outputs
 
-`result` (`pass`, `fail`, `error`), `headline`, `incomplete`, `regressions`, the numbers of tests
+`result` (`pass`, `fail`, `error`), `headline`, `review` (`true`: green, but look at it),
+`incomplete`, `regressions`, the numbers of tests
 `passed`, `failed`, `crashed`, `timeout`, `skipped`, `xfailed`, `error` and `total`,
-`baseline-status`, `since-status`, `report-dir` and `artifact-url`.
+`baseline-status`, `since-status`, `report-dir` and `artifact-url`. `xfailed` is the number of
+deviations.
 
 The report is uploaded after a failure too, and after a job that was cancelled or ran out of time.
 Such a run is `fail` and `incomplete`. If it had no time for its page, the next step makes it.
@@ -142,7 +168,7 @@ is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not 
 reports are there and one of them is red, that explains a failed job, and the page is complete. Instead
 of these two, a single report can have `baseline`, `since` and `require-baseline`, with the folders
 of earlier reports. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
-work as above, and so do `result`, `headline`, `incomplete`, `regressions`, `report-dir` and
+work as above, and so do `result`, `headline`, `review`, `incomplete`, `regressions`, `report-dir` and
 `artifact-url`.
 
 If a workflow calls the same reusable workflow twice, give each call its own `id`.

@@ -25,10 +25,12 @@ inputs:
     description: true fails if the baseline cannot be used.
     default: "false"
   known-failures:
-    description: TOML file with reviewed failures that do not fail the step.
+    description: TOML file with reviewed failures and deviations. They are no news and do not fail the step.
     default: ""
   fail-on-findings:
-    description: auto fails for what is worse than the baseline, true for each failed test, false for none.
+    description: >-
+      auto fails for what is worse than the baseline, true also for each failed test, false for
+      neither. Deviations that are not worse than before never fail the step, but give a warning.
     default: auto
   summary:
     description: folded, full or false. What the page of the run shows.
@@ -47,6 +49,9 @@ outputs:
   headline:
     description: The result in one line
     value: ${{ steps.result.outputs.headline }}
+  review:
+    description: true if the result is pass and there are failures or deviations to look at
+    value: ${{ steps.result.outputs.review }}
   incomplete:
     description: true if a report or a part of one is missing
     value: ${{ steps.result.outputs.incomplete }}

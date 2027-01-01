@@ -58,10 +58,12 @@ inputs:
     description: Own folder with test vectors. It is not cached.
     default: ""
   known-failures:
-    description: TOML file with reviewed failures that do not fail the step.
+    description: TOML file with reviewed failures and deviations. They are no news and do not fail the step.
     default: ""
   fail-on-findings:
-    description: auto fails for what is worse than the baseline, true for each failed test, false for none.
+    description: >-
+      auto fails for what is worse than the baseline, true also for each failed test, false for
+      neither. Deviations that are not worse than before never fail the step, but give a warning.
     default: auto
   baseline:
     description: Earlier report that decides, as base, branch:NAME, tag:NAME, release, release:X.Y.x or a folder.
@@ -110,6 +112,9 @@ outputs:
   headline:
     description: The result in one line
     value: ${{ steps.result.outputs.headline }}
+  review:
+    description: true if the result is pass and there are failures or deviations to look at
+    value: ${{ steps.result.outputs.review }}
   incomplete:
     description: true if a part of the run is missing
     value: ${{ steps.result.outputs.incomplete }}
@@ -132,7 +137,7 @@ outputs:
     description: Skipped tests
     value: ${{ steps.result.outputs.skipped }}
   xfailed:
-    description: Tests with an expected failure
+    description: Number of deviations, where the module differs from the standard in a milder way
     value: ${{ steps.result.outputs.xfailed }}
   error:
     description: Tests with an error around them

@@ -37,6 +37,15 @@ def test_the_reports_of_a_matrix(world):
     assert "# CI PASS" in result.summary
 
 
+def test_deviations_in_a_comparison_are_shown_too(world):
+    github = legs(world, "openssl", "botan")
+    job = world.job(github, name="compare", STANDIN_DEVIATIONS="3")
+    inputs = {"checker": "installed", "artifacts": "pkcs11-*"}
+    result = job.run(COMPARE, inputs, "__p11lab_check_compare")
+    assert result.success and result.outputs["review"] == "true"
+    assert "::warning title=PKCS #11::CI PASS - REVIEW" in result.log
+
+
 def test_a_single_report_has_no_folder_of_its_own(world):
     github = legs(world, "openssl")
     result = compare(world, github, artifacts="pkcs11-*", expected='["openssl"]')

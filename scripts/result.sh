@@ -19,7 +19,11 @@ fi
 if [[ -f "$results" ]]; then
   tr -d '\r' < "$results" >> "$GITHUB_OUTPUT"
   headline=$(sed -n 's/^headline=//p' "$results")
-  grep -q '^result=pass' "$results" || printf '::error title=PKCS #11::%s\n' "${headline//%/%25}"
+  kind=error
+  if grep -q '^result=pass' "$results"; then kind=warning; fi
+  if [[ "$kind" == error ]] || grep -q '^review=true' "$results"; then
+    printf '::%s title=PKCS #11::%s\n' "$kind" "${headline//%/%25}"
+  fi
   exit 0
 fi
 output result error
