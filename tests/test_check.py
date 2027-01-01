@@ -230,6 +230,23 @@ def test_nothing_of_the_checkout_replaces_the_modules_of_the_checker(world):
     assert "PYTHONPATH" not in call["environment"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in for uv is a shell script")
+def test_the_checker_has_a_python_with_its_openssl_inside(world):
+    """The Python of the system loads libcrypto.so.3, and a module gets that and not its own."""
+    folder, log = world.workspace.parent / "first", world.workspace.parent / "uv.log"
+    folder.mkdir()
+    (folder / "uv").write_text(
+        f"#!/bin/sh\necho \"$@\" >> '{log}'\nexec '{shutil.which('uv')}' \"$@\"\n"
+    )
+    (folder / "uv").chmod(0o755)
+    path = [folder, *os.environ["PATH"].split(os.pathsep)]
+    job = world.job(world.push(world.commit()), path=path)
+    result = job.run(CHECK, {"checker": str(STANDIN), "module": "module.so"})
+    assert result.success, result.log
+    (install,) = [line for line in log.read_text().splitlines() if line.startswith("tool install")]
+    assert "--managed-python --python 3.12" in install
+
+
 # An interrupted job
 
 

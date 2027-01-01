@@ -11,8 +11,10 @@ else
   home=$(mktemp -d "$RUNNER_TEMP/p11lab-check/checker.XXXXXX")
   programs="$home/bin"
   echo "::group::Install $P11LAB_CHECKER"
+  # The Python of uv has its OpenSSL inside. That of the system loads libcrypto.so.3, and then a
+  # module with an OpenSSL of its own gets this one.
   PATH="$programs:$PATH" UV_TOOL_DIR="$home" UV_TOOL_BIN_DIR="$programs" \
-    uv tool install --no-config --python 3.12 "$P11LAB_CHECKER" ||
+    uv tool install --no-config --managed-python --python 3.12 "$P11LAB_CHECKER" ||
     fail "could not install $P11LAB_CHECKER: see the log of this step"
   echo "::endgroup::"
 fi
