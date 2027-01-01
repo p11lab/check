@@ -68,6 +68,13 @@ Only `module` is needed.
 
 A crash, a hang or a lost token always fails, whatever `fail-on-findings` says.
 
+**Without a baseline, `auto` is green although tests fail**: nobody knows yet whether that is new,
+so the page says REVIEW. To make it red, either
+
+- set `fail-on-findings: "true"`: each failed test is red;
+- or give a list of `known-failures`: each failed test that is not in it is red;
+- or set a `baseline`: what got worse is red. With `require-baseline: "true"`, a missing one is too.
+
 ## Outputs
 
 `result` (`pass`, `fail`, `error`), `headline`, `incomplete`, `regressions`, the numbers of tests
@@ -127,14 +134,29 @@ leaves no time to upload.
           jobs-result: ${{ needs.test.result }}
 ```
 
+`actions/cache` does not save anything in a job that becomes red. A library that takes long to
+build needs `actions/cache/restore`, and `actions/cache/save` before the check, as in the example.
+
 `compare` takes the `artifacts` of this run, or `reports` with one folder in each line. `expected`
-is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not `success`. Instead
+is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not `success`. If all
+reports are there and one of them is red, that explains a failed job, and the page is complete. Instead
 of these two, a single report can have `baseline`, `since` and `require-baseline`, with the folders
 of earlier reports. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
 work as above, and so do `result`, `headline`, `incomplete`, `regressions`, `report-dir` and
 `artifact-url`.
 
 If a workflow calls the same reusable workflow twice, give each call its own `id`.
+
+## A module with its own OpenSSL
+
+A process has only one `libcrypto.so.3`. If the Python of the checker has loaded that of the
+system, a module that was built with another OpenSSL 3 gets it too, and its `RPATH` does not help.
+The action therefore installs the checker with a Python that has its OpenSSL inside. With
+`checker: installed` it is the Python that you chose: the page warns if it took the place of the
+library of the module, and the run is then incomplete. On Windows, also the Python of the action
+comes with `libcrypto-3-x64.dll` (`libcrypto-3-arm64.dll` on ARM), so give a library of the module
+another name or link it statically.
+[More](https://github.com/mingulov/pkcs11-check/blob/main/docs/ci.md#a-module-with-its-own-openssl).
 
 ## Trust and limits
 

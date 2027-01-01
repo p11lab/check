@@ -24,15 +24,41 @@ jobs:
       fail-fast: false
       matrix:
         backend: ${{ fromJSON(needs.plan.outputs.builds) }}
+    env:
+      TEST_PIN: "1234"
     steps:
       - uses: actions/checkout@v7
-      - name: Build the module and make a token
-        run: ./ci/build-and-prepare.sh ${{ matrix.backend }}
+      - name: Crypto library from the cache
+        id: crypto
+        uses: actions/cache/restore@v6
+        with:
+          path: crypto
+          key: crypto-${{ matrix.backend }}-${{ hashFiles('ci/build-crypto.sh') }}
+      - name: Build the crypto library
+        if: ${{ steps.crypto.outputs.cache-hit != 'true' }}
+        run: ./ci/build-crypto.sh ${{ matrix.backend }} crypto # your script
+      # Save it before the check: actions/cache alone saves nothing in a job that becomes red.
+      - if: ${{ steps.crypto.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: crypto
+          key: ${{ steps.crypto.outputs.cache-primary-key }}
+      - name: Build the module
+        run: ./ci/build.sh crypto # your script, here it makes build/libsofthsm2.so
+      - name: Make two tokens
+        id: tokens
+        # Copy examples/prepare-softhsm.sh of p11lab/check into your project.
+        run: |
+          list=$(bash ci/prepare-softhsm.sh build/libsofthsm2.so 2)
+          echo "list=$list" >> "$GITHUB_OUTPUT"
       - uses: p11lab/check@v1
         with:
           id: ${{ matrix.backend }}
           module: build/libsofthsm2.so
-          pin: "1234"
+          worker-config: ${{ steps.tokens.outputs.list }}
+          workers: "2"
+          pin: ${{ env.TEST_PIN }}
+          profile: full
           baseline: base
           summary: "false"
 
