@@ -126,11 +126,12 @@ leaves no time to upload.
           jobs-result: ${{ needs.test.result }}
 ```
 
-`compare` takes `artifacts` of this run, or `reports` with one folder in each line. The reports are
-equals, unless `baseline` or `since` name the folder of an earlier one. `expected` is a JSON list
-of ids: a missing one fails. So does a `jobs-result` that is not `success`. `require-baseline`, `known-failures`, `fail-on-findings`, `summary`,
-`artifact-name` and `checker` work as above, and so do `result`, `headline`, `incomplete`,
-`regressions`, `report-dir` and `artifact-url`.
+`compare` takes the `artifacts` of this run, or `reports` with one folder in each line. `expected`
+is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not `success`. Instead
+of these two, a single report can have `baseline`, `since` and `require-baseline`, with the folders
+of earlier reports. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
+work as above, and so do `result`, `headline`, `incomplete`, `regressions`, `report-dir` and
+`artifact-url`.
 
 If a workflow calls the same reusable workflow twice, give each call its own `id`.
 
@@ -161,7 +162,7 @@ If a workflow calls the same reusable workflow twice, give each call its own `id
 | shards | Workers, or a matrix over `marker` |
 | A failed test that the baseline does not have was red | It is shown for review. `fail-on-findings: "true"` makes it red |
 
-The framework lists [all differences in the result](https://github.com/mingulov/pkcs11-check/blob/main/docs/ci.md).
+The framework lists [all differences in the result](https://github.com/mingulov/pkcs11-check/blob/main/docs/ci.md#changes-from-pkcs11-check-action-v1).
 
 ## License
 

@@ -62,14 +62,25 @@ def test_a_second_attempt_ignores_its_own_earlier_report(world):
     assert result.success, result.log
 
 
-def test_saved_folders_with_a_baseline(world):
-    legs(world, "one", "two", "old")
-    for name in ("one", "two", "old"):
+def saved(world, *names):
+    legs(world, *names)
+    for name in names:
         shutil.copytree(world.artifacts / f"pkcs11-check-{name}", world.workspace / name)
+
+
+def test_saved_folders(world):
+    saved(world, "one", "two")
+    result = compare(world, world.push(world.commit()), reports="one\r\n\n  \ntwo\n")
+    assert result.success, result.log
+    assert options(world)["reports"] == ["one", "two"]
+
+
+def test_a_saved_folder_with_an_older_one(world):
+    saved(world, "one", "old")
     result = compare(
         world,
         world.push(world.commit()),
-        reports="one\n\ntwo\n",
+        reports="one",
         baseline="old",
         since="gone",
         known_failures="known.toml",

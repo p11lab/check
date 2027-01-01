@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pkcs11_check import record, reference, start, write_report
 
+PARTS = ("", "_name", "_sha", "_missing")
+
 
 def main():
     start()
@@ -26,6 +28,10 @@ def main():
     compare.add_argument("--fail-on-findings", choices=("auto", "true", "false"), default="auto")
     compare.add_argument("--summary", choices=("folded", "full", "false"), default="folded")
     options = parser.parse_args()
+    builds = len(options.reports) != 1 or options.expected is not None or options.jobs_result
+    older = any(vars(options)[kind + part] for kind in ("baseline", "since") for part in PARTS)
+    if builds and (older or options.require_baseline):
+        parser.error("an older report needs exactly one report, and no list of builds")
     record("pkcs11-check-report", options)
 
     found, problems = [], []
@@ -41,9 +47,7 @@ def main():
     if options.jobs_result not in (None, "success"):
         problems.append(f"jobs: {options.jobs_result}")
     kinds = {
-        kind: reference(
-            *(getattr(options, kind + part) for part in ("", "_name", "_sha", "_missing"))
-        )
+        kind: reference(*(getattr(options, kind + part) for part in PARTS))
         for kind in ("baseline", "since")
     }
     print("compared", *found, *problems)

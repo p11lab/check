@@ -16,13 +16,13 @@ inputs:
     description: Result of the jobs that made the reports, as needs.test.result gives it.
     default: ""
   baseline:
-    description: Folder with the earlier report that decides. Without it, all reports are equal.
+    description: Folder with the earlier report that decides. Only with one report, without expected and jobs-result.
     default: ""
   since:
-    description: Folder with a second earlier report, only to read.
+    description: Folder with a second earlier report, only to read. Same conditions as baseline.
     default: ""
   require-baseline:
-    description: true fails if there is no usable baseline.
+    description: true fails if the baseline cannot be used.
     default: "false"
   known-failures:
     description: TOML file with reviewed failures that do not fail the step.

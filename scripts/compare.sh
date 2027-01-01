@@ -13,8 +13,9 @@ add_report since "$P11LAB_SINCE" "there is no folder $P11LAB_SINCE"
 arguments+=(--)
 options=${#arguments[@]}
 
-while IFS= read -r report; do
-  if [[ -n "$report" ]]; then arguments+=("${report%$'\r'}"); fi
+while read -r report; do
+  report=${report%$'\r'}
+  if [[ -n "$report" ]]; then arguments+=("$report"); fi
 done <<< "$P11LAB_REPORTS"
 
 # A single artifact is unpacked without a folder of its own. A comparison of an earlier attempt
