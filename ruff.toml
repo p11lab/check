@@ -1,0 +1,5 @@
+line-length = 100
+src = ["tests"]
+
+[lint]
+select = ["B", "E", "F", "I", "UP"]

@@ -1,0 +1,116 @@
+"""The compare action: saved folders, the artifacts of a matrix, and a second attempt."""
+
+import shutil
+
+from conftest import COMPARE
+
+
+def legs(world, *names, **environment):
+    github = world.push(world.commit())
+    for name in names:
+        world.check(github, inputs={"id": name, "save-baseline": "false"}, **environment)
+    return github
+
+
+def compare(world, github, **inputs):
+    job = world.job(github, name="compare")
+    inputs = {name.replace("_", "-"): value for name, value in inputs.items()}
+    return job.run(COMPARE, {"checker": "installed"} | inputs, "__p11lab_check_compare")
+
+
+def options(world):
+    return world.calls("compare")[-1]["options"]
+
+
+def test_the_reports_of_a_matrix(world):
+    github = legs(world, "openssl", "botan")
+    result = compare(
+        world,
+        github,
+        artifacts="pkcs11-*",
+        expected='["openssl", "botan"]',
+        jobs_result="success",
+    )
+    assert result.success, result.log
+    assert result.outputs["result"] == "pass"
+    assert (world.artifacts / "p11lab-compare-compare" / "page.md").is_file()
+    assert "# CI PASS" in result.summary
+
+
+def test_a_single_report_has_no_folder_of_its_own(world):
+    github = legs(world, "openssl")
+    result = compare(world, github, artifacts="pkcs11-*", expected='["openssl"]')
+    assert result.success, result.log
+
+
+def test_a_missing_leg_fails(world):
+    github = legs(world, "openssl", "botan")
+    result = compare(world, github, artifacts="pkcs11-*", expected='["openssl", "botan", "nss"]')
+    assert not result.success
+    assert result.outputs["result"] == "fail"
+    assert (world.artifacts / "p11lab-compare-compare" / "page.md").is_file()
+
+
+def test_a_second_attempt_ignores_its_own_earlier_report(world):
+    github = legs(world, "openssl", "botan", STANDIN_RESULT="fail")
+    for name in ("", "pkcs11-everything"):
+        first = {"artifacts": "p*", "expected": '["openssl", "botan"]', "artifact_name": name}
+        assert not compare(world, github, **first).success
+    for name in ("openssl", "botan"):
+        world.check(github, inputs={"id": name, "save-baseline": "false"})
+    result = compare(world, github, artifacts="p*", expected='["openssl", "botan"]')
+    assert result.success, result.log
+
+
+def test_saved_folders_with_a_baseline(world):
+    legs(world, "one", "two", "old")
+    for name in ("one", "two", "old"):
+        shutil.copytree(world.artifacts / f"pkcs11-check-{name}", world.workspace / name)
+    result = compare(
+        world,
+        world.push(world.commit()),
+        reports="one\n\ntwo\n",
+        baseline="old",
+        since="gone",
+        known_failures="known.toml",
+        require_baseline="true",
+        fail_on_findings="false",
+        summary="full",
+    )
+    assert result.success, result.log
+    given = options(world)
+    assert [given["baseline"], given["known_failures"], given["summary"]] == [
+        "old",
+        "known.toml",
+        "full",
+    ]
+    assert given["require_baseline"] is True and given["fail_on_findings"] == "false"
+    assert given["since"] is None and "there is no folder gone" in given["since_missing"]
+
+
+def test_a_failed_download_is_not_overlooked(world, monkeypatch):
+    from composite import Call
+
+    github = legs(world, "openssl", "botan")
+    download = Call.actions_download_artifact
+    monkeypatch.setattr(
+        Call, "actions_download_artifact", lambda *given: download(*given) and False
+    )
+    result = compare(world, github, artifacts="pkcs11-*", jobs_result="success")
+    assert not result.success
+    assert options(world)["jobs_result"] == "artifact-download-failed"
+
+
+def test_what_to_compare_has_to_be_clear(world):
+    github = world.push(world.commit())
+    for inputs, words in (
+        ({}, "set reports or artifacts"),
+        ({"reports": "a", "artifacts": "b"}, "set reports or artifacts"),
+        ({"artifacts": "pkcs11-*"}, "no artifact of this run matches pkcs11-*"),
+        ({"reports": "a", "require_baseline": "1"}, "require-baseline must be true or false"),
+    ):
+        result = compare(world, github, **inputs)
+        assert not result.success
+        assert words in result.summary
+        assert result.outputs["result"] == "error"
+    assert not world.calls("compare")

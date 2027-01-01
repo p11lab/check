@@ -1,0 +1,13 @@
+# A stand-in for pkcs11-check: the same commands, options and files, but no PKCS #11.
+[project]
+name = "pkcs11-check"
+version = "0.5.2"
+requires-python = ">=3.12"
+
+[project.scripts]
+pkcs11-check = "pkcs11_check.__main__:main"
+pkcs11-check-report = "pkcs11_check.report:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
