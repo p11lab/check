@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The outputs of the checker become those of the action. No result is an error, never a pass.
-# shellcheck source=scripts/common.sh
-. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+. "${BASH_SOURCE%/*}/common.sh"
 
 results="$P11LAB_REPORT_DIR/outputs.txt"
 if [[ -f "$results" ]]; then

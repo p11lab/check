@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Put the page of the checker, or the reason why there is none, on the page of the run.
-# shellcheck source=scripts/common.sh
-. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+. "${BASH_SOURCE%/*}/common.sh"
 
 {
   if [[ -f "$P11LAB_REPORT_DIR/summary.md" ]]; then

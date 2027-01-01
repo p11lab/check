@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Compare saved reports: folders, or the downloaded artifacts of this run.
-# shellcheck source=scripts/common.sh
-. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+. "${BASH_SOURCE%/*}/common.sh"
 
 if [[ -n "$P11LAB_REPORTS" && -n "$P11LAB_ARTIFACTS" || -z "$P11LAB_REPORTS$P11LAB_ARTIFACTS" ]]; then
   fail "set reports or artifacts, one of them"

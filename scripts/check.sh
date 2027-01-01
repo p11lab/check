@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The checker takes the place of this shell: the runner signals only the first process of a
 # step, and a cancelled run can still write its report.
-# shellcheck source=scripts/common.sh
-. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+. "${BASH_SOURCE%/*}/common.sh"
 
 if [[ -n "$P11LAB_PIN" ]]; then export P11TEST_PIN="$P11LAB_PIN"; fi
 if [[ -n "$P11LAB_SO_PIN" ]]; then export P11TEST_SO_PIN="$P11LAB_SO_PIN"; fi

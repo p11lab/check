@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Install pkcs11-check outside the checkout and see what it can do.
-# shellcheck source=scripts/common.sh
-. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+. "${BASH_SOURCE%/*}/common.sh"
 
 if [[ "$P11LAB_CHECKER" == installed ]]; then
   program=$(command -v pkcs11-check) ||

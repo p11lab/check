@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # What is tested, under which name, and with which earlier revisions it is compared.
-# shellcheck source=scripts/common.sh
-. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+. "${BASH_SOURCE%/*}/common.sh"
 
 [[ -n "$P11LAB_MODULE" ]] || fail "module is empty: give the path of the PKCS #11 module"
 case "$P11LAB_SAVE_BASELINE" in
@@ -90,9 +89,7 @@ resolve() {
       [[ -n "$sha" ]] || missing="tag $name is not in this checkout"
       ;;
     release | release:*)
-      line=${reference#release}
-      line=${line#:}
-      line=${line%.x}
+      line=${reference#release} line=${line#:} line=${line%.x}
       if [[ "$line" =~ ^([0-9]+(\.[0-9]+)?)?$ ]]; then
         read -r sha name <<< "$(newest_release "$line")"
         [[ -n "$sha" ]] || name=$reference missing="no earlier release tag in this checkout"
@@ -106,12 +103,12 @@ resolve() {
 branch:NAME, tag:NAME, release and release:X.Y.x"
       ;;
   esac
-  if [[ -n "$sha" && "$sha" == "$tested" ]]; then
+  if [[ "$missing" == *"this checkout" && "$(git rev-parse --is-shallow-repository)" == true ]]; then
+    missing="$missing: the clone is shallow, set fetch-depth: 0 for actions/checkout"
+  elif [[ -n "$sha" && "$sha" == "$tested" ]]; then
     missing="it is the tested revision itself"
   elif [[ -n "$sha" ]]; then
     folder="$reports/$sha"
-  elif [[ "$missing" == *checkout && "$(git rev-parse --is-shallow-repository)" == true ]]; then
-    missing="$missing: the clone is shallow, set fetch-depth: 0 for actions/checkout"
   fi
   if [[ -n "$missing" ]]; then folder=; fi
   output "$1-name" "$name"
