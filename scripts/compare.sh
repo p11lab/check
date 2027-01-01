@@ -18,12 +18,15 @@ while read -r report; do
   if [[ -n "$report" ]]; then arguments+=("$report"); fi
 done <<< "$P11LAB_REPORTS"
 
-# A single artifact is unpacked without a folder of its own. A comparison of an earlier attempt
-# is no build: the step "Result" has marked it.
-for report in "$P11LAB_DOWNLOADS" "$P11LAB_DOWNLOADS"/*/; do
-  if [[ -f "$report/outputs.txt" && ! -e "$report/comparison.txt" ]]; then
-    arguments+=("${report%/}")
-  fi
+# A single artifact is unpacked without a folder of its own. A report that is not complete goes to
+# the checker too, which says so. A comparison of an earlier attempt is no build: the step
+# "Result" has marked it.
+downloads=("$P11LAB_DOWNLOADS"/*/)
+for file in "$P11LAB_DOWNLOADS"/*; do
+  if [[ -f "$file" ]]; then downloads=("$P11LAB_DOWNLOADS"); fi
+done
+for report in "${downloads[@]}"; do
+  if [[ -d "$report" && ! -e "$report/comparison.txt" ]]; then arguments+=("${report%/}"); fi
 done
 ((${#arguments[@]} > options)) || fail "no artifact of this run matches $P11LAB_ARTIFACTS"
 

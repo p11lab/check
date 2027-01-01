@@ -219,6 +219,15 @@ def test_another_module_slot_or_selection_is_another_check(world, other):
     assert result.outputs["baseline-status"] == "missing"
 
 
+def test_a_pin_in_a_uri_is_not_in_the_cache_key(world):
+    github = world.push(world.commit())
+    keys = [
+        saved(world.check(github, inputs={"slot": "", "uri": f"pkcs11:token=lab?pin-value={pin}"}))
+        for pin in ("1234", "5678")
+    ]
+    assert len({*keys[0], *keys[1]}) == 1
+
+
 def test_an_id_stands_for_module_slot_and_workflow(world):
     base = world.commit()
     world.check(world.push(base), inputs={"id": "linux"}, name="nightly")

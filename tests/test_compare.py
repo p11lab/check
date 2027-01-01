@@ -62,6 +62,15 @@ def test_a_second_attempt_ignores_its_own_earlier_report(world):
     assert result.success, result.log
 
 
+def test_a_report_without_an_end_is_not_left_out(world):
+    """A job that was killed can leave one. Without ``expected`` nothing else would notice it."""
+    github = legs(world, "openssl", "botan")
+    (world.artifacts / "pkcs11-check-botan" / "outputs.txt").unlink()
+    compare(world, github, artifacts="pkcs11-*")
+    given = [report.rsplit("/", 1)[1] for report in options(world)["reports"]]
+    assert given == ["pkcs11-check-botan", "pkcs11-check-openssl"]
+
+
 def saved(world, *names):
     legs(world, *names)
     for name in names:

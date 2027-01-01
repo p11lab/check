@@ -28,7 +28,8 @@ else
   call=${GITHUB_ACTION#__p11lab_check}
   id=$(slug "$GITHUB_JOB $matrix ${call#__self}")
   if ((${#id} > 63)); then id="${id:0:46}-$(short_hash "$id")"; fi
-  target="${GITHUB_WORKFLOW_REF%@*} $P11LAB_MODULE $P11LAB_TARGET"
+  # A URI can have a PIN behind its "?", and a cache key is no secret.
+  target="${GITHUB_WORKFLOW_REF%@*} $P11LAB_MODULE ${P11LAB_TARGET%%\?*}"
 fi
 identity="$id-$(short_hash "$id" "$matrix" "$target" "$P11LAB_SELECTION")"
 
