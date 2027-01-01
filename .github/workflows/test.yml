@@ -8,6 +8,9 @@ on:
       checker:
         description: pkcs11-check for the SoftHSM2 job, for example git+https://github.com/mingulov/pkcs11-check
         default: ""
+      marker:
+        description: Tests of the SoftHSM2 job, for example "not slow" for a long run that you cancel
+        default: smoke
 
 permissions:
   contents: read
@@ -181,5 +184,5 @@ jobs:
           worker-config: ${{ steps.tokens.outputs.list }}
           workers: "2"
           pin: "1234"
-          marker: smoke
+          marker: ${{ inputs.marker || 'smoke' }}
           baseline: base
