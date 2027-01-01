@@ -1,0 +1,49 @@
+# Five builds side by side, and one page for all. Make "Compare" the required check.
+name: PKCS11
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.list.outputs.builds }}
+    steps:
+      - id: list
+        run: echo 'builds=["openssl35","openssl40","libressl","awslc","botan"]' >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: ${{ fromJSON(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the module and make a token
+        run: ./ci/build-and-prepare.sh ${{ matrix.backend }}
+      - uses: p11lab/check@v1
+        with:
+          id: ${{ matrix.backend }}
+          module: build/libsofthsm2.so
+          pin: "1234"
+          baseline: base
+          summary: "false"
+
+  compare:
+    name: Compare
+    needs: [plan, test]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: p11lab/check/compare@v1
+        with:
+          artifacts: pkcs11-check-*
+          expected: ${{ needs.plan.outputs.builds }}
+          jobs-result: ${{ needs.test.result }}

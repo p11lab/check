@@ -1,0 +1,29 @@
+# One module, one disposable token.
+name: PKCS11
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOFTHSM2_CONF: ${{ github.workspace }}/softhsm2.conf
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the module
+        run: make # your build, here it makes build/libsofthsm2.so
+      - name: Make a token that can be thrown away
+        run: |
+          mkdir tokens
+          echo "directories.tokendir = $PWD/tokens" > softhsm2.conf
+          softhsm2-util --module build/libsofthsm2.so --init-token --free \
+            --label test --pin 1234 --so-pin 5678
+      - uses: p11lab/check@v1
+        with:
+          module: build/libsofthsm2.so
+          pin: "1234"

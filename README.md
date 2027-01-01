@@ -1,73 +1,168 @@
 # p11lab/check
 
-Run `pkcs11-check` against a prepared PKCS #11 module, and compare the resulting reports in GitHub Actions. The checker evaluates the evidence and writes the verdict. The Actions install the checker, pass its inputs, and publish its reports.
-
-This implementation is in local review. Use a checker built from the companion `pkcs11-check` branch with `ci` and `pkcs11-check-report compare` available. In the workflows below, replace `<reviewed-ref>` with a commit that contains these Actions. Keep one checker build and test corpus across the jobs of a matrix.
-
-## Check one build
-
-Build the module and prepare a disposable test token before calling the Action. Keep the token's storage separate from the report directory. The default target is slot position `0`.
+Tests a PKCS #11 module in GitHub Actions with
+[pkcs11-check](https://github.com/mingulov/pkcs11-check). The page of the run shows what broke,
+what got worse since an earlier version, and how to repeat it.
 
 ```yaml
-- uses: p11lab/check@<reviewed-ref>
-  with:
-    checker: installed
-    module: build/libsofthsm2.so
-    id: linux-openssl
-    pin: ${{ secrets.TEST_PIN }}
-    marker: smoke
+# One module, one disposable token.
+name: PKCS11
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOFTHSM2_CONF: ${{ github.workspace }}/softhsm2.conf
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the module
+        run: make # your build, here it makes build/libsofthsm2.so
+      - name: Make a token that can be thrown away
+        run: |
+          mkdir tokens
+          echo "directories.tokendir = $PWD/tokens" > softhsm2.conf
+          softhsm2-util --module build/libsofthsm2.so --init-token --free \
+            --label test --pin 1234 --so-pin 5678
+      - uses: p11lab/check@v1
+        with:
+          module: build/libsofthsm2.so
+          pin: "1234"
 ```
 
-`checker: installed` is the current default. It uses the caller's `pkcs11-check` and `pkcs11-check-report` on `PATH` and supports a prepared offline runner. You can also set `checker` to an exact package version or a local wheel. The wrapper uses Bash and `jq`.
+Your job builds the module and makes the token; the action does the rest. The tests write to the
+token and delete from it, so use one that you can lose. Linux, macOS and Windows work.
 
-`fail-on-findings: auto` gates confirmed changes against a usable `baseline` and shows ordinary failures for review without one. `true` also gates unaccepted test failures. Set `require-baseline: 'true'` when absence of comparable evidence must fail CI. `since` adds a comparison for reading. A report contains `ci.json`, `summary.md`, `page.md`, and the available original evidence. The Action exposes `result`, `incomplete`, `regressions`, `report-dir`, and `artifact-url`. Use `summary: 'false'` to suppress the GitHub job summary while retaining the artifact.
+## Inputs
 
-## Provide baselines and vectors
+Only `module` is needed.
 
-`baseline` and `since` accept an explicit report directory or a reference such as `base`, `branch:main`, `tag:v2.7.0`, or `release:3.5.x`. `base` uses the PR event's base SHA. To select releases or resolve named branches, check out their history and tags before building.
+| Input | Meaning |
+|---|---|
+| `module` | Path of the PKCS #11 module |
+| `pin`, `so-pin` | PINs for the checker. Empty keeps `P11TEST_PIN` and `P11TEST_SO_PIN` of your job |
+| `slot` or `uri` | Which token: its position among the slots with a token, or its URI |
+| `worker-config`, `workers` | Several tokens that share the tests, see below |
+| `marker`, `match` | Which tests: a marker such as `smoke`, a name pattern. Empty runs all |
+| `skip-slow`, `destructive` | `true` leaves out slow tests, or adds those that can spoil a token |
+| `timeout`, `time-factor` | Seconds for one test, and a factor for all limits on slow tokens |
+| `interface` | Version of the PKCS #11 interface |
+| `profile` | `full` also measures what each mechanism does |
+| `fetch-data`, `data-dir` | Known-answer vectors: `all` or names such as `wycheproof cctv`, or your own folder |
+| `fail-on-findings` | `auto` (default): fail if it is worse than the baseline. `true`: for each failed test. `false`: never |
+| `known-failures` | List of reviewed failures. Each report has a `known-failures.toml` to start from |
+| `baseline`, `since` | Earlier reports to compare with, see below |
+| `require-baseline`, `save-baseline` | `true` fails without a usable baseline; `auto`, `true` or `false` for saving |
+| `id` | Name of this build. Empty: the job and its matrix values |
+| `sha`, `ref-kind` | Commit of the module and its kind (`head`, `merge`), if it is not the checkout |
+| `crypto-backend`, `backend-family`, `build` | Facts about the build that the checker cannot see |
+| `summary` | `folded` (default), `full` or `false` for the page of the run |
+| `artifact-name` | Name of the report. Empty: `pkcs11-check-` and the id |
+| `checker` | Version, wheel or folder of pkcs11-check. Default: the newest 0.x from 0.5.2. `installed`: the one on `PATH`, for runners without a network |
+
+A crash, a hang or a lost token always fails, whatever `fail-on-findings` says.
+
+## Outputs
+
+`result` (`pass`, `fail`, `error`), `headline`, `incomplete`, `regressions`, the numbers of tests
+`passed`, `failed`, `crashed`, `timeout`, `skipped`, `xfailed`, `error` and `total`,
+`baseline-status`, `since-status`, `report-dir` and `artifact-url`.
+
+The report is uploaded after a failure too, and after a job that was cancelled or ran out of time.
+For that, set `timeout-minutes` on the job: with a limit on the step of the action itself, GitHub
+leaves no time to upload.
+
+## Baselines
+
+`baseline` decides, `since` is only for reading. Both take the same values:
+
+| Value | Earlier version |
+|---|---|
+| `base` | Base of the pull request or merge queue, or the commit before the push |
+| `branch:NAME`, `tag:NAME` | That branch or tag |
+| `release`, `release:3.5.x` | The highest tag `vX.Y.Z`, or the highest of a line. For a tag under test: the one before it |
+| a folder | A report that you fetched. Write `./release` for a folder with the name of a keyword |
 
 ```yaml
-- uses: actions/checkout@v6
-  with:
-    fetch-depth: 0
-    persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # for branch:, tag: and release
+      - uses: p11lab/check@v1
+        with:
+          module: build/libsofthsm2.so
+          baseline: base
 ```
 
-For automatic lookup, a trusted producer can set `cache-baseline: 'true'` with a pinned checker and the same variant and `cache-fingerprint` as the consumer. Set the fingerprint to an immutable checker identity when using a locally installed checker or a development wheel. Use `cache-namespace` to separate execution recipes. GitHub cache visibility depends on the producer ref. For a release report outside that scope, download the exact release asset in the caller workflow and pass its directory explicitly. [GitHub cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
+- A push to the default branch and a tag save their report in the cache of the repository. For
+  other branches, set `save-baseline: "true"`.
+- Only the report of exactly that commit is used. If there is none, the page says NOT COMPARED and
+  why. The reasons are a commit that was not checked, other settings, another version of the
+  checker, or a cache that GitHub has removed, usually after 7 days without use.
+- A report is found again by `id`, matrix values and the choice of tests. Without an `id`, also by
+  workflow file, module path and slot. Give an `id` if the module path changes with each run.
+- A cache of a tag is not visible to other branches. To compare with a release for longer, attach
+  its report to the release: [release.yml](examples/release.yml).
 
-Use `fetch-data: all` to acquire the checker's pinned vectors. The Action tries the exact KAT cache, verifies a restored snapshot with the checker, and fetches into a fresh directory when verification fails. Trusted pushes can save verified snapshots. For a prepared offline runner, set `data-dir` and leave acquisition off. The caller can verify that directory with `pkcs11-check fetch-data --verify-snapshot --data-dir "$KAT_DIR" all`.
+## Several tokens, several builds
 
-## Use independent workers
-
-The [Linux SoftHSM2 preparation example](examples/prepare-softhsm.sh) creates separate stores and verifies the module sees each token. Run it from a caller-owned preparation step with a new directory and `TEST_PIN` in its environment.
-
-```bash
-dir=$(mktemp -d "$RUNNER_TEMP/p11lab-tokens.XXXXXXXX")
-config=$(bash ./ci/prepare-softhsm.sh build/libsofthsm2.so "$dir" 3)
-printf 'config=%s\n' "$config" >> "$GITHUB_OUTPUT"
-```
-
-Then use `worker-config: ${{ steps.tokens.outputs.config }}` and `workers: '3'`. `profile: full` measures the first worker's selected slot after a complete test run. Clean up the temporary stores on a persistent runner once execution finishes. For separate PINs, pass the environment variables named in the worker file. To scope those variables to the checker process, call `pkcs11-check ci` from a separate shell step after setup.
-
-## Compare a workflow matrix
-
-Give each test job a stable `id` and distinct `artifact-name`. Set `summary: 'false'` there and give the final job the same expected list that generated the matrix. Use `fail-fast: false` to retain reports from the other builds.
+- **Workers** share the tests of one run, each with its own token.
+  [workers.yml](examples/workers.yml) makes three SoftHSM2 stores with
+  [prepare-softhsm.sh](examples/prepare-softhsm.sh). One token that two workers share gives wrong
+  results.
+- **A matrix** runs all tests for each build. `p11lab/check/compare` then makes one page:
+  [matrix.yml](examples/matrix.yml).
 
 ```yaml
-compare:
-  name: PKCS #11 / Compare
-  needs: [plan, test]
-  if: ${{ always() }}
-  runs-on: ubuntu-latest
-  steps:
-    - uses: p11lab/check/compare@<reviewed-ref>
-      with:
-        checker: pkcs11-check==<released-version>
-        artifacts: pkcs11-*
-        expected: ${{ needs.plan.outputs.builds }}
-        jobs-result: ${{ needs.test.result }}
+      - uses: p11lab/check/compare@v1
+        with:
+          artifacts: pkcs11-check-*
+          expected: ${{ needs.plan.outputs.builds }}
+          jobs-result: ${{ needs.test.result }}
 ```
 
-For saved directories, set `reports` to a newline-separated list instead of `artifacts`. Two reports are peers unless you supply a `baseline`. The same comparison works offline with `pkcs11-check-report compare --output-dir comparison report-a report-b`. Keep the expected matrix job required if it is your PR gate.
+`compare` takes `artifacts` of this run, or `reports` with one folder in each line. The reports are
+equals, unless `baseline` or `since` name the folder of an earlier one. `expected` is a JSON list
+of ids: a missing one fails. So does a `jobs-result` that is not `success`. `require-baseline`, `known-failures`, `fail-on-findings`, `summary`,
+`artifact-name` and `checker` work as above, and so do `result`, `headline`, `incomplete`,
+`regressions`, `report-dir` and `artifact-url`.
 
-The [delivery plan](docs/superpowers/plans/2026-12-31-check-action.md) records the checker dependency, policy decisions, and remaining qualification steps.
+If a workflow calls the same reusable workflow twice, give each call its own `id`.
+
+## Trust and limits
+
+- The module runs in your job with the rights of your job. Do not give secrets to a job that
+  builds code of strangers; pull requests from forks get none, and then run without a PIN.
+- The PIN goes to the checker as an environment variable, never as an argument or into a file.
+  GitHub hides it in the log only if it is a secret.
+- The action needs no permissions beyond `contents: read`. It uses `bash`, `git` and what every
+  runner has; the checker is installed with [uv](https://docs.astral.sh/uv/), away from your Python.
+- Reports have the names and versions of module and token. Everybody who can read the repository
+  can download them.
+
+## From pkcs11-check-action v1
+
+| Before | Now |
+|---|---|
+| `marker` was `smoke` | Empty: all tests. Set `marker: smoke` for the short run |
+| `pin` was `1234` | Empty. Set it |
+| `baseline: branch` | `baseline: base` |
+| `release:<glob>` | `release:X.Y.x` or `tag:NAME` |
+| `version` | `checker: pkcs11-check==0.5.2` |
+| `args` | `timeout`, `time-factor`, `skip-slow`, `destructive`, `interface`. For all others, call `pkcs11-check ci` in a step of your own |
+| `profile: false` or `quick` | `off` or `full` |
+| `attach`, earlier reports from releases and artifacts | [release.yml](examples/release.yml) |
+| `rollup`, `compare` | `p11lab/check/compare` |
+| shards | Workers, or a matrix over `marker` |
+| A failed test that the baseline does not have was red | It is shown for review. `fail-on-findings: "true"` makes it red |
+
+The framework lists [all differences in the result](https://github.com/mingulov/pkcs11-check/blob/main/docs/ci.md).
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as you like.
