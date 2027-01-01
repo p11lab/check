@@ -1,0 +1,185 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      checker:
+        description: pkcs11-check for the SoftHSM2 job, for example git+https://github.com/mingulov/pkcs11-check
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A stand-in with the options and files of pkcs11-check, so that these jobs take seconds.
+  action:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          enable-cache: false
+
+      - name: Install actionlint
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          URL: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          mkdir "$RUNNER_TEMP/actionlint"
+          cd "$RUNNER_TEMP/actionlint"
+          curl --fail --silent --show-error --location --output archive "$URL"
+          echo "$SHA256  archive" | sha256sum --check
+          tar -xzf archive actionlint
+          echo "$PWD" >> "$GITHUB_PATH"
+
+      - name: Test the scripts
+        if: ${{ runner.os != 'Windows' }}
+        run: >-
+          uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.5
+          python -m pytest -c tests/pytest.ini tests
+
+      # Without an id, the name comes from the job and its matrix values. "Compare" expects it.
+      - name: Check without an id
+        uses: ./
+        with:
+          checker: ./tests/standin
+          module: README.md
+          pin: "1234"
+          fetch-data: cctv
+
+      - name: Make an earlier release
+        id: earlier
+        run: |
+          git config user.name test
+          git config user.email test@example.invalid
+          sha=$(git commit-tree 'HEAD^{tree}' -m earlier)
+          git tag v0.0.1 "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check the earlier release
+        uses: ./
+        with:
+          checker: ./tests/standin
+          module: README.md
+          id: pair
+          sha: ${{ steps.earlier.outputs.sha }}
+          save-baseline: "true"
+          artifact-name: earlier-${{ matrix.os }}
+
+      - name: Forget its report on this computer
+        run: rm -rf "$RUNNER_TEMP/p11lab-check"
+
+      - name: Compare with its report in the cache
+        id: later
+        uses: ./
+        with:
+          checker: ./tests/standin
+          module: README.md
+          id: pair
+          baseline: release
+          require-baseline: "true"
+          artifact-name: later-${{ matrix.os }}
+
+      - name: Check with a failed test
+        id: red
+        continue-on-error: true
+        uses: ./
+        env:
+          STANDIN_RESULT: fail
+        with:
+          checker: ./tests/standin
+          module: README.md
+          id: red
+          artifact-name: red-${{ matrix.os }}
+
+      - name: Compare a folder
+        id: folder
+        uses: ./compare
+        with:
+          checker: ./tests/standin
+          reports: ${{ steps.later.outputs.report-dir }}
+          expected: '["pair"]'
+          artifact-name: folder-${{ matrix.os }}
+
+      - name: Look at the outputs
+        env:
+          OUTPUTS: >-
+            ${{ steps.later.outputs.result }} ${{ steps.later.outputs.baseline-status }}
+            ${{ steps.red.outcome }} ${{ steps.red.outputs.result }}
+            ${{ steps.red.outputs.artifact-url != '' }} ${{ steps.folder.outputs.result }}
+        run: |
+          echo "$OUTPUTS"
+          [[ "$OUTPUTS" == "pass compared failure fail true pass" ]]
+
+  compare:
+    needs: action
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./compare
+        with:
+          checker: ./tests/standin
+          artifacts: pkcs11-check-action-*
+          expected: '["action-os-ubuntu-24.04", "action-os-macos-15", "action-os-windows-2025"]'
+          jobs-result: ${{ needs.action.result }}
+
+  softhsm2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOFTHSM2: ${{ github.workspace }}/installed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: softhsm/SoftHSMv2
+          ref: 13e6e86b83748fef74046dbf0c91f664b7acc1c3 # 2.7.0
+          path: source
+          persist-credentials: false
+      - name: Build SoftHSM2
+        run: |
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$SOFTHSM2"
+          cmake --build build --parallel
+          cmake --install build
+      - name: Make two tokens
+        id: tokens
+        env:
+          TEST_PIN: "1234"
+        run: |
+          PATH="$SOFTHSM2/bin:$PATH"
+          list=$(bash examples/prepare-softhsm.sh "$SOFTHSM2/lib/softhsm/libsofthsm2.so" 2)
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+      - uses: ./
+        with:
+          checker: ${{ inputs.checker || 'pkcs11-check>=0.5.2,<1' }}
+          module: installed/lib/softhsm/libsofthsm2.so
+          worker-config: ${{ steps.tokens.outputs.list }}
+          workers: "2"
+          pin: "1234"
+          marker: smoke
+          baseline: base
