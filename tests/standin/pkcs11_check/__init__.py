@@ -47,7 +47,9 @@ def reference(folder, name, sha, missing):
     return "compared", f"against {label}"
 
 
-def write_report(folder, *, result, variant, sha=None, baseline=None, since=None, detail=""):
+def write_report(
+    folder, *, result, variant, sha=None, baseline=None, since=None, detail="", finished=True
+):
     folder.mkdir(parents=True, exist_ok=True)
     if any(folder.iterdir()):
         sys.exit("the output folder must be empty")
@@ -58,6 +60,7 @@ def write_report(folder, *, result, variant, sha=None, baseline=None, since=None
         x for x in (f"CI {'PASS' if result == 'pass' else 'FAIL'}", variant, base, detail) if x
     )
     values = {"result": result, "incomplete": str(interrupted).lower(), "regressions": "0"}
+    values |= {"finished": str(finished).lower()}
     values |= dict.fromkeys(COUNTS, "1")
     values |= {"baseline-status": base, "since-status": old}
     values |= {"usable-as-baseline": str(result != "error" and not interrupted).lower()}

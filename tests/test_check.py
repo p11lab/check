@@ -10,6 +10,7 @@ import pytest
 from composite import load
 from conftest import CHECK, COMPARE, STANDIN
 
+PARTS = ("", "_name", "_sha", "_missing")
 REPORT = {
     "known-failures.toml",
     "ci.json",
@@ -241,6 +242,33 @@ def test_a_cancelled_job_still_publishes_its_report(world):
     assert "interrupted" in result.summary
     assert "page.md" in artifact(world)
     assert not [what for what, _ in result.caches if what == "saved"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the runner sends Ctrl+C there")
+def test_the_page_of_a_run_that_was_killed_is_made_afterwards(world):
+    """The checker had only the time for a short decision. The step "Result" has minutes."""
+    sha = world.commit()
+    (world.workspace / "known.toml").touch()
+    inputs = {
+        "known-failures": "known.toml",
+        "fail-on-findings": "false",
+        "require-baseline": "true",
+        "since": "v9",
+    }
+    settings = {"STANDIN_SECONDS": "60", "STANDIN_KILLED": "1"}
+    result = world.check(world.push(sha), inputs=inputs, cancel_after="running tests", **settings)
+    assert not result.success
+    assert result.outputs["result"] == "fail" and result.outputs["incomplete"] == "true"
+    assert "whole page" in result.summary and "whole page" in result.outputs["headline"]
+    assert {"page.md", "results.json"} <= set(artifact(world))
+    (run,), (again,) = world.calls(), world.calls("compare")
+    assert again["options"]["reports"] == [run["options"]["output_dir"]]
+    same = ("known_failures", "fail_on_findings", "require_baseline", "summary")
+    older = [f"{kind}{part}" for kind in ("baseline", "since") for part in PARTS]
+    for name in (*same, *older):
+        assert again["options"][name] == run["options"][name], name
+    assert not world.check(world.push(sha), STANDIN_RESULT="fail").success
+    assert len(world.calls("compare")) == 1, "a whole report is not made twice"
 
 
 def test_no_summary_if_it_is_switched_off(world):

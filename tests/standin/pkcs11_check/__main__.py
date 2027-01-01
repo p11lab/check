@@ -52,7 +52,7 @@ def ci_parser(commands):
 def fetch_data(options):
     chosen = names(options.source)
     if options.snapshot_key:
-        print(json.dumps({"cache_key": "standin-data-" + "-".join(chosen), "status": "lookup"}))
+        print("standin-data-" + "-".join(chosen))
         return 0
     there = sorted(p.name for p in options.data_dir.iterdir()) if options.data_dir.is_dir() else []
     good = there == chosen and all((options.data_dir / n / "good").is_file() for n in chosen)
@@ -87,17 +87,21 @@ def ci(options):
     result = os.environ.get("STANDIN_RESULT", "pass")
     if detail or (options.require_baseline and kinds["baseline"][0] != "compared"):
         result = "fail"
+    killed = detail and os.environ.get("STANDIN_KILLED")  # before its whole report was made
     code = write_report(
         options.output_dir,
         result=result,
         variant=options.id,
         sha=options.sha,
         detail=detail,
+        finished=not killed,
         **kinds,
     )
     if result != "error":
         (options.output_dir / "results.json").write_text("{}", encoding="utf-8")
         (options.output_dir / "report.jsonl").write_text("{}\n", encoding="utf-8")
+    if killed:
+        os._exit(1)
     if options.known_failures_starter:
         (options.output_dir / "known-failures.toml").touch()
     if options.profile == "full":

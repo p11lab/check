@@ -34,12 +34,13 @@ def main():
         parser.error("an older report needs exactly one report, and no list of builds")
     record("pkcs11-check-report", options)
 
-    found, problems = [], []
+    found, problems, detail = [], [], ""
     for folder in options.reports:
         try:
             decision = json.loads((folder / "ci.json").read_text(encoding="utf-8"))
             found.append(decision["provenance"]["variant_id"])
             problems += [found[-1]] * (decision["result"] != "pass")
+            detail = detail or "interrupted, whole page" * decision["incomplete"]
         except (OSError, ValueError, KeyError):
             problems.append(f"{folder.name}: no report")
     if options.expected is not None and sorted(options.expected) != sorted(found):
@@ -55,6 +56,7 @@ def main():
         options.output_dir,
         result="fail" if problems else "pass",
         variant=" ".join(sorted(found)),
+        detail=detail,
         **kinds,
     )
 

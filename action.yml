@@ -287,6 +287,21 @@ runs:
       env:
         P11LAB_REPORT_DIR: ${{ steps.prepare.outputs.report-dir }}
         P11LAB_ERROR: ${{ steps.prepare.outputs.error || steps.checker.outputs.error || steps.run.outputs.error }}
+        # To make the page of a run that was cancelled before it had one.
+        P11LAB_PROGRAMS: ${{ steps.checker.outputs.programs }}
+        P11LAB_CHECKER: ${{ inputs.checker }}
+        P11LAB_BASELINE_DIR: ${{ steps.prepare.outputs.baseline-dir }}
+        P11LAB_SINCE_DIR: ${{ steps.prepare.outputs.since-dir }}
+        P11LAB_OPT_KNOWN_FAILURES: ${{ inputs.known-failures }}
+        P11LAB_OPT_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        P11LAB_OPT_BASELINE_NAME: ${{ steps.prepare.outputs.baseline-name }}
+        P11LAB_OPT_BASELINE_SHA: ${{ steps.prepare.outputs.baseline-sha }}
+        P11LAB_OPT_BASELINE_MISSING: ${{ steps.prepare.outputs.baseline-missing }}
+        P11LAB_OPT_SINCE_NAME: ${{ steps.prepare.outputs.since-name }}
+        P11LAB_OPT_SINCE_SHA: ${{ steps.prepare.outputs.since-sha }}
+        P11LAB_OPT_SINCE_MISSING: ${{ steps.prepare.outputs.since-missing }}
+        P11LAB_FLAG_REQUIRE_BASELINE: ${{ inputs.require-baseline }}
+        P11LAB_OPT_SUMMARY: ${{ inputs.summary }}
       run: bash "$GITHUB_ACTION_PATH/scripts/result.sh"
 
     - name: Save the test vectors

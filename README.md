@@ -75,6 +75,7 @@ A crash, a hang or a lost token always fails, whatever `fail-on-findings` says.
 `baseline-status`, `since-status`, `report-dir` and `artifact-url`.
 
 The report is uploaded after a failure too, and after a job that was cancelled or ran out of time.
+Such a run is `fail` and `incomplete`. If it had no time for its page, the next step makes it.
 For that, set `timeout-minutes` on the job: with a limit on the step of the action itself, GitHub
 leaves no time to upload.
 

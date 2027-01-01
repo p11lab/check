@@ -27,6 +27,6 @@ output version "$version"
 
 # The key names the pinned versions of the vectors. Without one they are only not cached.
 if [[ -n "${P11LAB_SOURCES:-}" ]]; then
-  lookup=$("$programs/pkcs11-check" fetch-data --snapshot-key "$P11LAB_SOURCES") || lookup=
-  output vectors-key "$(sed -n 's/.*"cache_key": "\([A-Za-z0-9._-]*\)".*/\1/p' <<< "$lookup")"
+  key=$("$programs/pkcs11-check" fetch-data --snapshot-key "$P11LAB_SOURCES" | tr -d '\r') || key=
+  output vectors-key "$key"
 fi
