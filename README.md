@@ -98,6 +98,20 @@ With `report-only: "true"` the action only collects: the step is green when the 
 with failures and crashes. An incomplete run and an error stay red. The output `result` still says
 `fail`. Use it for the builds of a matrix, and let `p11lab/check/compare` decide or show.
 
+## The page of one build
+
+One step with `uses: p11lab/check` makes a whole page. It shows, from top to bottom:
+
+- the module, its crypto library, the result, and the numbers: mechanisms, functions, calls, tests
+- what the module can do, one line for each family such as AES or RSA
+- crashes and failures, the worst first, each with a command that repeats it
+- deviations from the standard, by kind, with what each kind means
+- each mechanism with its key sizes and operations, if `profile` is on
+- why tests did not run
+
+With a `baseline`, its numbers stand below those of the build, and what got worse or is new comes
+first. For a page that only shows a build and does not judge it, set `report-only: "true"`.
+
 After 10 crashes in one test file, the rest of that file is left out and the run is incomplete. To
 run everything, set `P11TEST_MAX_CRASHES_PER_FILE: "0"` in the `env` of the step.
 

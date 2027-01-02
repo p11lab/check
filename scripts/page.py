@@ -13,7 +13,6 @@ from pathlib import Path
 # Python runs with -I, so it does not look in the folder of this file.
 sys.path.insert(0, str(Path(__file__).parent))
 
-from builds import Page  # noqa: E402
 from shared import read  # noqa: E402
 
 
@@ -30,25 +29,46 @@ def reports(downloads, lines):
     return {name: folder for name, folder in found.items() if folder}
 
 
-def main():
-    folder = Path(os.environ["P11LAB_REPORT_DIR"])
-    found = read(folder / "ci.json")
-    if not found.get("builds"):
-        return
+def several(found, folders, whole, only):
+    from builds import Page
+
     try:
         expected = json.loads(os.environ.get("P11LAB_EXPECTED") or "[]")
     except ValueError:
         expected = []
     names = [str(one) for one in expected] if isinstance(expected, list) else []
+    return Page(found, folders, names, whole, only).text()
+
+
+def single(found, folder, folders, whole, only):
+    """A comparison of one report has its results in the folder of that report."""
+    if not (folder / "results.json").is_file() and len(folders) == 1:
+        folder = next(iter(folders.values()))
+    try:
+        from single import page_of
+    except ImportError as exc:
+        print(f"This version of pkcs11-check keeps its own page ({exc}).")
+        return None
+    older = {}
+    for kind in ("baseline", "since"):
+        given, place = found.get(kind) or {}, os.environ.get(f"P11LAB_{kind.upper()}_DIR")
+        if given.get("status") == "compared" and place and Path(place).is_dir():
+            older.setdefault(given.get("name") or kind, Path(place))
+    return page_of(found, folder, older, whole, only)
+
+
+def main():
+    folder = Path(os.environ["P11LAB_REPORT_DIR"])
+    found = read(folder / "ci.json")
     folders = reports(os.environ.get("P11LAB_DOWNLOADS"), os.environ.get("P11LAB_REPORTS", ""))
-    page = Page(
-        found,
-        folders,
-        names,
-        os.environ.get("P11LAB_SUMMARY") == "full",
-        os.environ.get("P11LAB_REPORT_ONLY") == "true",
-    )
-    (folder / "summary.md").write_text(page.text(), encoding="utf-8", newline="\n")
+    whole = os.environ.get("P11LAB_SUMMARY") == "full"
+    only = os.environ.get("P11LAB_REPORT_ONLY") == "true"
+    if found.get("builds"):
+        text = several(found, folders, whole, only)
+    else:
+        text = single(found, folder, folders, whole, only)
+    if text:
+        (folder / "summary.md").write_text(text, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

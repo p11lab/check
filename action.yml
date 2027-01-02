@@ -316,6 +316,19 @@ runs:
         P11LAB_OPT_SUMMARY: ${{ inputs.summary }}
       run: bash "$GITHUB_ACTION_PATH/scripts/result.sh"
 
+    - name: Make the page
+      if: ${{ always() && steps.checker.outputs.programs != '' && inputs.summary != 'false' }}
+      shell: bash
+      env:
+        P11LAB_PROGRAMS: ${{ steps.checker.outputs.programs }}
+        P11LAB_CHECKER: ${{ inputs.checker }}
+        P11LAB_REPORT_DIR: ${{ steps.prepare.outputs.report-dir }}
+        P11LAB_BASELINE_DIR: ${{ steps.prepare.outputs.baseline-dir }}
+        P11LAB_SINCE_DIR: ${{ steps.prepare.outputs.since-dir }}
+        P11LAB_SUMMARY: ${{ inputs.summary }}
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/page.sh"
+
     # The jobs of a matrix start together and fetch the same. Only the first can save it.
     - name: Look whether another job has saved the test vectors
       id: saved

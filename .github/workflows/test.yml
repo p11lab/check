@@ -58,7 +58,7 @@ jobs:
         if: ${{ runner.os != 'Windows' }}
         run: >-
           uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.5
-          python -m pytest -c tests/pytest.ini tests
+          --with pkcs11-check==0.5.2 python -m pytest -c tests/pytest.ini tests
 
       # Without an id, the name comes from the job and its matrix values. "Compare" expects it.
       - name: Check without an id
@@ -191,6 +191,7 @@ jobs:
           list=$(bash examples/prepare-softhsm.sh "$SOFTHSM2/lib/softhsm/libsofthsm2.so" 2)
           echo "list=$list" >> "$GITHUB_OUTPUT"
       - uses: ./
+        id: build
         with:
           checker: ${{ inputs.checker || 'pkcs11-check>=0.5.2,<1' }}
           module: installed/lib/softhsm/libsofthsm2.so
@@ -199,3 +200,11 @@ jobs:
           pin: "1234"
           marker: ${{ inputs.marker || 'smoke' }}
           baseline: base
+      # A page that cannot be made is only a warning, and that of pkcs11-check stays.
+      - name: The page is the one of this action
+        env:
+          PAGE: ${{ steps.build.outputs.report-dir }}/summary.md
+        run: |
+          grep -F '### PKCS#11: SoftHSM' "$PAGE"
+          grep -F '#### What the module can do' "$PAGE"
+          grep -F 'NOT COMPARED' "$PAGE"
