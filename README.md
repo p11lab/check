@@ -67,9 +67,9 @@ Only `module` is needed.
 | `checker` | Version, wheel or folder of pkcs11-check. Default: the newest 0.x from 0.5.2. `installed`: the one on `PATH`, for runners without a network |
 
 Settings of the checker that have no input can be set with `env` on the job or the step. For example,
-`P11TEST_WATCH_MEMORY: "false"` turns off the search for reads and writes beside the data of a call
-on Linux. Use it if another program on your runner reads all memory, as some security tools do, and
-the findings make no sense. Writes beside an output are still found.
+with `P11TEST_WATCH_READS: "false"` a read beside the data of a call is no finding. Use it if another
+program on your runner reads the memory of the tests, and such findings make no sense. Writes are
+still found.
 
 ## What the results mean
 
