@@ -177,7 +177,7 @@ def test_keywords_win_over_folders_of_the_same_name(world):
     github = world.push(world.commit())
     assert resolve(world, github, "release")[0] == old
     world.check(github, inputs={"baseline": "./release"})
-    assert last(world)["baseline"] == "release"
+    assert last(world)["baseline"] == last(world)["baseline_name"] == "release"
     assert last(world)["baseline_sha"] is None
     assert result.success
 

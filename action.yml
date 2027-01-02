@@ -309,11 +309,22 @@ runs:
         P11LAB_OPT_SUMMARY: ${{ inputs.summary }}
       run: bash "$GITHUB_ACTION_PATH/scripts/result.sh"
 
-    - name: Save the test vectors
+    # The jobs of a matrix start together and fetch the same. Only the first can save it.
+    - name: Look whether another job has saved the test vectors
+      id: saved
       if: >-
         ${{ always() && steps.checker.outputs.vectors-key != '' &&
         steps.vectors.outputs.cache-hit != 'true' && steps.result.outputs.result != 'error' &&
         !startsWith(github.event_name, 'pull_request') }}
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.prepare.outputs.vectors-dir }}
+        key: ${{ steps.checker.outputs.vectors-key }}
+        lookup-only: "true"
+
+    - name: Save the test vectors
+      if: ${{ always() && steps.saved.outcome == 'success' && steps.saved.outputs.cache-hit != 'true' }}
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

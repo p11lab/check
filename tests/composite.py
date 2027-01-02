@@ -248,6 +248,8 @@ class Call:
         cached = self.cached(options)
         hit = cached.is_dir()
         outputs["cache-hit"] = "true" if hit else ""
+        if options.get("lookup-only") == "true":
+            return True
         self.caches.append(("hit" if hit else "miss", options["key"]))
         if hit:
             shutil.copytree(cached, options["path"], dirs_exist_ok=True)

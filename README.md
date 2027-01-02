@@ -93,6 +93,9 @@ A warning is a green step with `review` = `true`. GitHub shows the heading besid
 page says what to look at. The page has the causes of the failures and of the deviations, because
 many tests can show one fault.
 
+After 10 crashes in one test file, the rest of that file is left out and the run is incomplete. To
+run everything, set `P11TEST_MAX_CRASHES_PER_FILE: "0"` in the `env` of the step.
+
 The `known-failures.toml` of a report has the failed tests only. A deviation that you have looked at
 and accept can be added
 [in the same form](https://github.com/mingulov/pkcs11-check/blob/main/docs/ci.md#failures-and-deviations).
@@ -180,7 +183,9 @@ build needs `actions/cache/restore`, and `actions/cache/save` before the check, 
 is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not `success`. If all
 reports are there and one of them is red, that explains a failed job, and the page is complete. Instead
 of these two, a single report can have `baseline`, `since` and `require-baseline`, with the folders
-of earlier reports. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
+of earlier reports. Two reports are compared only if they have the same `id`: to compare your branch
+with a release that you build in the same workflow, give both jobs one `id`, and each its own
+`artifact-name`. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
 work as above, and so do `result`, `headline`, `review`, `incomplete`, `regressions`, `report-dir` and
 `artifact-url`.
 

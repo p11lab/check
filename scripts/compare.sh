@@ -8,8 +8,12 @@ fi
 
 arguments=(compare)
 add_inputs
-add_report baseline "$P11LAB_BASELINE" "there is no folder $P11LAB_BASELINE"
-add_report since "$P11LAB_SINCE" "there is no folder $P11LAB_SINCE"
+add_folder() {
+  if [[ -n "$2" ]]; then arguments+=("--$1-name=${2#./}"); fi
+  add_report "$1" "$2" "there is no folder $2"
+}
+add_folder baseline "$P11LAB_BASELINE"
+add_folder since "$P11LAB_SINCE"
 arguments+=(--)
 options=${#arguments[@]}
 

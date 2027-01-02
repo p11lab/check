@@ -1,5 +1,8 @@
 """Known-answer vectors: fetched once for each selection, and checked when they come back."""
 
+import pytest
+
+from composite import Call
 from test_baseline import saved
 
 
@@ -19,6 +22,24 @@ def test_vectors_are_fetched_once_and_then_restored(world):
     second, fetched = vectors(world, world.pull_request(world.commit(), github["sha"]))
     assert fetched == []
     assert second.success and not saved(second)
+
+
+@pytest.mark.parametrize("sooner", [True, False])
+def test_what_another_job_has_saved_is_not_saved_again(world, monkeypatch, sooner):
+    """The jobs of a matrix start together, so each fetches, and only one can save."""
+    run = Call.run_script
+
+    def beside_another_job(self, number, step, outputs):
+        if step["name"] == "Run pkcs11-check" and sooner:
+            key = self.context["steps"]["checker"]["outputs"]["vectors-key"]
+            path = self.context["steps"]["prepare"]["outputs"]["vectors-dir"]
+            self.cached({"key": key, "path": path}).mkdir()
+        return run(self, number, step, outputs)
+
+    monkeypatch.setattr(Call, "run_script", beside_another_job)
+    result, fetched = vectors(world, world.push(world.commit()))
+    assert result.success and fetched == ["cctv", "wycheproof"]
+    assert result.steps["Save the test vectors"] == ("skipped" if sooner else "success")
 
 
 def test_each_selection_has_its_own_snapshot(world):

@@ -102,7 +102,7 @@ resolve() {
       fi
       ;;
     *)
-      folder=$reference
+      folder=$reference name=${reference#./}
       [[ -e "$folder" ]] || missing="there is no folder $folder, and it is none of base, \
 branch:NAME, tag:NAME, release and release:X.Y.x"
       ;;

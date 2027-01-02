@@ -99,7 +99,7 @@ def test_a_saved_folder_with_an_older_one(world):
         world,
         world.push(world.commit()),
         reports="one",
-        baseline="old",
+        baseline="./old",
         since="gone",
         known_failures="known.toml",
         require_baseline="true",
@@ -114,6 +114,7 @@ def test_a_saved_folder_with_an_older_one(world):
         "full",
     ]
     assert given["require_baseline"] is True and given["fail_on_findings"] == "false"
+    assert (given["baseline_name"], given["since_name"]) == ("old", "gone")
     assert given["since"] is None and "there is no folder gone" in given["since_missing"]
 
 
