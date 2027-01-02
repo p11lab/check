@@ -80,7 +80,7 @@ def make(tmp_path):
             results = {
                 "provenance": {"module": module, "test_data": data},
                 "call_counters": {"total_calls": 621251},
-                "coverage": {"function_coverage": {"available": 104, "called": 77}},
+                "coverage": {"function_coverage": {"called": 77}},
             }
             (folder / "results.json").write_text(json.dumps(results), encoding="utf-8")
         environment = {
@@ -283,7 +283,7 @@ def test_each_build_says_how_much_of_the_api_was_used(make, tmp_path):
     counted = {"call_counters": {"total_calls": 18929}}
     (profile / "results.json").write_text(json.dumps(counted), encoding="utf-8")
     page = make(found, libraries=libraries)
-    assert "| API functions used | 77 of 104 | 77 of 104 |" in page
+    assert "| API functions used | 77 | 77 |" in page
     assert "| API calls | about 640,000 | about 620,000 |" in page
 
 

@@ -544,12 +544,11 @@ def api_use(tests, profile):
     run to run, and only the first two digits say something.
     """
     functions = (tests.get("coverage") or {}).get("function_coverage") or {}
-    known = functions.get("called") and functions.get("available")
     total = sum(
         (one.get("call_counters") or {}).get("total_calls") or 0 for one in (tests, profile)
     )
     return (
-        f"{functions['called']} of {functions['available']}" if known else "–",
+        f"{functions['called']}" if functions.get("called") else "–",
         f"about {int(float(f'{total:.1e}')):,}" if total else "–",
     )
 
