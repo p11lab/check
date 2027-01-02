@@ -79,7 +79,8 @@ def make(tmp_path):
             data += [{"name": "cctv", "present": False}]
             results = {
                 "provenance": {"module": module, "test_data": data},
-                "call_counters": {"total_calls": 620000, "complete": name != "two"},
+                "call_counters": {"total_calls": 621251},
+                "coverage": {"function_coverage": {"available": 104, "called": 77}},
             }
             (folder / "results.json").write_text(json.dumps(results), encoding="utf-8")
         environment = {
@@ -271,18 +272,19 @@ def test_the_page_says_what_was_tested(make):
     assert "without slow tests · known answers: acvp, wycheproof · 3 workers · no" in page
 
 
-def test_the_calls_show_how_much_was_done(make, tmp_path):
+def test_each_build_says_how_much_of_the_api_was_used(make, tmp_path):
+    """The calls are rounded: some tests work for a fixed time, so each run has another number."""
     libraries = {name: {"name": "OpenSSL", "version": "3.5"} for name in ("one", "two")}
     found = comparison("one", "two")
-    assert "calls to the module" not in make(found)
+    assert "API" not in make(found)
     make(found, libraries=libraries)
     profile = tmp_path / "downloads/report-one/profile"
     profile.mkdir()
-    counted = {"call_counters": {"total_calls": 1000, "complete": True}}
+    counted = {"call_counters": {"total_calls": 18929}}
     (profile / "results.json").write_text(json.dumps(counted), encoding="utf-8")
     page = make(found, libraries=libraries)
-    # A process that crashed can have made more calls than it could tell.
-    assert "18,010 tests ran and made at least 1,241,000 calls to the modules." in page
+    assert "| API functions used | 77 of 104 | 77 of 104 |" in page
+    assert "| API calls | about 640,000 | about 620,000 |" in page
 
 
 def test_an_expected_build_without_a_report_has_no_column(make):

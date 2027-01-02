@@ -153,8 +153,8 @@ class Page:
             self.builds = given
         results = {name: read(folders[name] / "results.json") for name in order if name in folders}
         provenance = {name: one.get("provenance") or {} for name, one in results.items()}
-        self.calls = {
-            name: calls(one, read(folders[name] / "profile/results.json"))
+        self.used = {
+            name: api_use(one, read(folders[name] / "profile/results.json"))
             for name, one in results.items()
         }
         self.modules = {name: one.get("module") or {} for name, one in provenance.items()}
@@ -269,7 +269,7 @@ class Page:
     def result(self):
         """What the checker decided, and each reason that is in none of the tables."""
         if self.only and not self.found.get("incomplete"):
-            return [COMPLETE, "", *self.work()]
+            return [COMPLETE, ""]
         good = self.found.get("result") == "pass"
         text = {"pass": "PASS", "fail": "FAIL"}.get(self.found.get("result"), "ERROR")
         if self.found.get("incomplete"):
@@ -282,20 +282,7 @@ class Page:
             if one["kind"] not in IN_TABLES and one["level"] != "note"
         ]
         reasons = [f"- {plain(one['text'])}" for one in points]
-        return [*lines, *reasons, *([""] if points else []), *self.work()]
-
-    def work(self):
-        """How much was done, in one line."""
-        if not any(self.calls.values()):
-            return []
-        ran = sum(
-            (one.get("counts") or {}).get(key) or 0
-            for one in self.builds.values()
-            for key in ("passed", *PROBLEMS)
-        )
-        known = [self.calls.get(name) or (0, False) for name in self.builds]
-        total = calls_text(sum(one[0] for one in known), all(one[1] for one in known))
-        return [f"{tests_text(ran)} ran and made {total} calls to the modules.", ""]
+        return [*lines, *reasons, *([""] if points else [])]
 
     def numbers(self):
         builds = self.builds
@@ -325,6 +312,10 @@ class Page:
         offered = [len(self.modules.get(name, {}).get("mechanism_info") or {}) for name in builds]
         if any(offered):
             rows.append(["mechanisms", *(f"{one:,}" if one else "–" for one in offered)])
+        used = [self.used.get(name, ("–", "–")) for name in builds]
+        for at, title in enumerate(("API functions used", "API calls")):
+            if any(one[at] != "–" for one in used):
+                rows.append([title, *(one[at] for one in used)])
         for title, key in NUMBERS.items():
             values = [(one.get("counts") or {}).get(key) or 0 for one in builds.values()]
             if key in ALWAYS or any(values):
@@ -546,15 +537,21 @@ class Page:
         return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def calls(*results):
-    """The calls of the tests and of the profile, and whether each process could tell its own."""
-    counted = [one["call_counters"] for one in results if one.get("call_counters")]
-    total = sum(one.get("total_calls") or 0 for one in counted)
-    return (total, all(one.get("complete") for one in counted)) if total else None
+def api_use(tests, profile):
+    """How many functions of the module were used, and about how many calls that took.
 
-
-def calls_text(number, exact):
-    return f"{number:,}" if exact else f"at least {number:,}"
+    Some tests work for a fixed time. So the calls of the same build differ by some percent from
+    run to run, and only the first two digits say something.
+    """
+    functions = (tests.get("coverage") or {}).get("function_coverage") or {}
+    known = functions.get("called") and functions.get("available")
+    total = sum(
+        (one.get("call_counters") or {}).get("total_calls") or 0 for one in (tests, profile)
+    )
+    return (
+        f"{functions['called']} of {functions['available']}" if known else "–",
+        f"about {int(float(f'{total:.1e}')):,}" if total else "–",
+    )
 
 
 def number_of(rows):
