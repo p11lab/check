@@ -549,7 +549,7 @@ def api_use(tests, profile):
     )
     return (
         f"{functions['called']}" if functions.get("called") else "–",
-        f"about {int(float(f'{total:.1e}')):,}" if total else "–",
+        f"≈ {int(float(f'{total:.1e}')):,}" if total else "–",
     )
 
 

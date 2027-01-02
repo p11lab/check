@@ -284,7 +284,7 @@ def test_each_build_says_how_much_of_the_api_was_used(make, tmp_path):
     (profile / "results.json").write_text(json.dumps(counted), encoding="utf-8")
     page = make(found, libraries=libraries)
     assert "| API functions used | 77 | 77 |" in page
-    assert "| API calls | about 640,000 | about 620,000 |" in page
+    assert "| API calls | ≈ 640,000 | ≈ 620,000 |" in page
 
 
 def test_an_expected_build_without_a_report_has_no_column(make):
