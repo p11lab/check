@@ -49,6 +49,10 @@ IN_TABLES = (
     "not-run",
 )
 MORE = "Each deviation, measurement and fact of a build is in `page.md` of the full report."
+COMPLETE = (
+    "**Complete: all tests of these builds ran to the end.** "
+    "This page shows what they found and does not judge it."
+)
 GREEN = (
     "Failed tests alone do not make a build red, because `fail-on-findings` is `auto`. "
     "A crash does."
@@ -124,10 +128,11 @@ def table(head, rows, most=ROWS):
 
 
 class Page:
-    def __init__(self, found, folders, expected, whole):
+    def __init__(self, found, folders, expected, whole, only):
         self.found = found
         self.compared = found.get("comparison") or {}
         self.whole = whole
+        self.only = only
         given = {one["id"]: one for one in found["builds"]}
         order = [name for name in dict.fromkeys([*expected, *folders]) if name in given]
         self.builds = {name: given[name] for name in [*order, *(set(given) - set(order))]}
@@ -224,9 +229,12 @@ class Page:
 
     def result(self):
         """What the checker decided, and each reason that is in none of the tables."""
+        if self.only and not self.found.get("incomplete"):
+            return [COMPLETE, ""]
         good = self.found.get("result") == "pass"
         text = {"pass": "PASS", "fail": "FAIL"}.get(self.found.get("result"), "ERROR")
-        text += " · INCOMPLETE" if self.found.get("incomplete") else ""
+        if self.found.get("incomplete"):
+            text = "INCOMPLETE" if self.only else f"{text} · INCOMPLETE"
         look = " · there are failures or deviations to look at" if self.found.get("review") else ""
         lines = [f"{'✅' if good else '❌'} **{text}**{look}", ""]
         points = [
@@ -250,6 +258,11 @@ class Page:
                 ),
             ]
         ]
+        if self.only:
+            states = (
+                "❌ incomplete" if one.get("incomplete") else "complete" for one in builds.values()
+            )
+            rows = [["run", *states]]
         if any(self.libraries.values()):
             rows.append(
                 ["crypto library", *(plain(self.libraries[name]) or "–" for name in builds)]
@@ -268,8 +281,10 @@ class Page:
             rows.append([title, *(cells.get(name, "–") for name in builds)])
         lines = table(["", *map(plain, builds)], rows)
         green = [one for one in builds.values() if one["result"] == "pass"]
-        if self.found.get("fail_on_findings") == "auto" and any(
-            (one.get("counts") or {}).get("failed") for one in green
+        if (
+            not self.only
+            and self.found.get("fail_on_findings") == "auto"
+            and any((one.get("counts") or {}).get("failed") for one in green)
         ):
             lines += [GREEN, ""]
         return lines
@@ -484,7 +499,13 @@ def main():
         expected = []
     names = [str(one) for one in expected] if isinstance(expected, list) else []
     folders = reports(os.environ.get("P11LAB_DOWNLOADS"), os.environ.get("P11LAB_REPORTS", ""))
-    page = Page(found, folders, names, os.environ.get("P11LAB_SUMMARY") == "full")
+    page = Page(
+        found,
+        folders,
+        names,
+        os.environ.get("P11LAB_SUMMARY") == "full",
+        os.environ.get("P11LAB_REPORT_ONLY") == "true",
+    )
     (folder / "summary.md").write_text(page.text(), encoding="utf-8", newline="\n")
 
 

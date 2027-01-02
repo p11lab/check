@@ -60,6 +60,7 @@ jobs:
           pin: ${{ env.TEST_PIN }}
           profile: full
           baseline: base
+          report-only: "true" # these jobs collect, and "Compare" decides
           summary: "false"
 
   compare:

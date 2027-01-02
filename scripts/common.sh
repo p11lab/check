@@ -51,6 +51,19 @@ add_inputs() {
   done
 }
 
+# A run that only reports has no opinion about a baseline, so the two together are a mistake.
+check_report_only() {
+  case "$P11LAB_REPORT_ONLY" in
+    false) ;;
+    true)
+      if [[ "$P11LAB_FLAG_REQUIRE_BASELINE" == true ]]; then
+        fail "report-only and require-baseline cannot both be true"
+      fi
+      ;;
+    *) fail "report-only must be true or false, not '$P11LAB_REPORT_ONLY'" ;;
+  esac
+}
+
 # add_report KIND FOLDER REASON: an earlier report, or why it is not there.
 add_report() {
   if [[ -z "$2" ]]; then

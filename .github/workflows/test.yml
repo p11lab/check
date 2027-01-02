@@ -114,6 +114,18 @@ jobs:
           id: red
           artifact-name: red-${{ matrix.os }}
 
+      - name: Collect from a run with a failed test
+        id: collected
+        uses: ./
+        env:
+          STANDIN_RESULT: fail
+        with:
+          checker: ./tests/standin
+          module: README.md
+          id: collected
+          report-only: "true"
+          artifact-name: collected-${{ matrix.os }}
+
       - name: Compare a folder
         id: folder
         uses: ./compare
@@ -129,9 +141,10 @@ jobs:
             ${{ steps.later.outputs.result }} ${{ steps.later.outputs.baseline-status }}
             ${{ steps.red.outcome }} ${{ steps.red.outputs.result }}
             ${{ steps.red.outputs.artifact-url != '' }} ${{ steps.folder.outputs.result }}
+            ${{ steps.collected.outcome }} ${{ steps.collected.outputs.result }}
         run: |
           echo "$OUTPUTS"
-          [[ "$OUTPUTS" == "pass compared failure fail true pass" ]]
+          [[ "$OUTPUTS" == "pass compared failure fail true pass success fail" ]]
 
   compare:
     needs: action

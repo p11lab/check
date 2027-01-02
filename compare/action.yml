@@ -32,6 +32,11 @@ inputs:
       auto fails for what is worse than the baseline, true also for each failed test, false for
       neither. Deviations that are not worse than before never fail the step, but give a warning.
     default: auto
+  report-only:
+    description: >-
+      true collects: the step is green when all reports are there and complete, whatever is in them. Only a
+      missing or incomplete report and an error are red then.
+    default: "false"
   summary:
     description: folded, full or false. What the page of the run shows.
     default: folded
@@ -104,8 +109,11 @@ runs:
 
     - name: Compare the reports
       id: run
+      # The step "Result" decides then.
+      continue-on-error: ${{ inputs.report-only == 'true' }}
       shell: bash
       env:
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
         P11LAB_PROGRAMS: ${{ steps.checker.outputs.programs }}
         P11LAB_CHECKER: ${{ inputs.checker }}
         P11LAB_REPORTS: ${{ inputs.reports }}
@@ -128,6 +136,7 @@ runs:
       if: ${{ always() }}
       shell: bash
       env:
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
         P11LAB_REPORT_DIR: ${{ steps.prepare.outputs.folder }}/report
         P11LAB_ERROR: ${{ steps.checker.outputs.error || steps.run.outputs.error }}
       run: |
@@ -145,6 +154,7 @@ runs:
         P11LAB_DOWNLOADS: ${{ steps.prepare.outputs.folder }}/downloads
         P11LAB_EXPECTED: ${{ inputs.expected }}
         P11LAB_SUMMARY: ${{ inputs.summary }}
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
       run: bash "$GITHUB_ACTION_PATH/../scripts/page.sh"
 
     - name: Upload the comparison

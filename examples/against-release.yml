@@ -32,16 +32,16 @@ jobs:
           artifact-name: report-${{ matrix.name }}
           module: build/libsofthsm2.so
           pin: ${{ env.TEST_PIN }}
+          report-only: "true" # green when the run is complete, whatever it found
           summary: "false"
 
   compare:
     name: Since the release
     needs: test
-    # The release can have failures of its own, and then its job is red.
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: p11lab/check/compare@v1
         with:
           artifacts: report-*
           expected: '["release", "branch"]' # the older one first
+          report-only: "true"

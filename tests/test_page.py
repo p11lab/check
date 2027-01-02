@@ -64,7 +64,7 @@ def comparison(*builds, differences=(), **more):
 
 @pytest.fixture
 def make(tmp_path):
-    def run(found, *, expected="", summary="folded", libraries=None):
+    def run(found, *, expected="", summary="folded", libraries=None, report_only="false"):
         report, downloads = tmp_path / "report", tmp_path / "downloads"
         report.mkdir(exist_ok=True)
         (report / "ci.json").write_text(json.dumps(found), encoding="utf-8")
@@ -83,6 +83,7 @@ def make(tmp_path):
             "P11LAB_REPORTS": "",
             "P11LAB_EXPECTED": expected,
             "P11LAB_SUMMARY": summary,
+            "P11LAB_REPORT_ONLY": report_only,
         }
         command = [sys.executable, str(PAGE)]
         done = subprocess.run(command, env=environment, capture_output=True, text=True)
@@ -230,6 +231,20 @@ def test_a_green_build_with_failures_is_explained(make):
     assert "Failed tests alone" not in make(found)
 
 
+def test_report_only_shows_results_and_judges_nothing(make):
+    points = [{"kind": "build-failed", "level": "fail", "text": "1 build failed: two"}]
+    found = comparison("one", "two", result="fail", points=points)
+    found["builds"][1]["result"] = "fail"
+    page = make(found, report_only="true")
+    assert "FAIL" not in page and "1 build failed" not in page and "❌ fail |" not in page
+    assert "**Complete: all tests of these builds ran to the end.**" in page
+    assert "| run | complete | complete |" in page and "do not make a build red" not in page
+    found["incomplete"] = found["builds"][1]["incomplete"] = True
+    page = make(found, report_only="true")
+    assert "❌ **INCOMPLETE**" in page and "| run | complete | ❌ incomplete |" in page
+    assert "Complete: all" not in page
+
+
 def test_an_expected_build_without_a_report_has_no_column(make):
     page = make(comparison("one", "two", result="fail"), expected='["nss", "two", "one"]')
     assert "| | two | one |" in page
@@ -298,3 +313,19 @@ def test_the_compare_action_shows_this_page(world):
         result = job.run(COMPARE, inputs, "__p11lab_check_compare")
         assert result.success, result.log
         assert seen in result.summary
+
+
+def test_the_compare_action_can_be_report_only(world):
+    github = world.push(world.commit())
+    for name in ("one", "two"):
+        world.check(github, inputs={"id": name, "save-baseline": "false"}, STANDIN_RESULT="fail")
+    inputs = {"checker": "installed", "artifacts": "pkcs11-*", "report-only": "true"}
+    told = json.dumps(comparison("one", "two", result="fail"))
+    job = world.job(github, name="compare", STANDIN_COMPARISON=told)
+    result = job.run(COMPARE, inputs, "__p11lab_check_compare")
+    assert result.success, result.log
+    assert result.outputs["result"] == "fail"
+    assert "**Complete: all tests" in result.summary and "FAIL" not in result.summary
+    job = world.job(github, name="compare")
+    missing = inputs | {"expected": '["one", "two", "three"]', "jobs-result": "failure"}
+    assert job.run(COMPARE, missing, "__p11lab_check_compare").outputs["result"] == "fail"

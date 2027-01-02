@@ -75,6 +75,48 @@ def test_a_red_run_has_an_error_and_no_warning(world):
     assert "::error title=PKCS #11::CI FAIL" in result.log and "::warning" not in result.log
 
 
+def test_report_only_is_green_when_the_run_is_complete(world):
+    """The job collects. Its findings are there, but they are judged somewhere else."""
+    inputs = {"report-only": "true"}
+    result = world.check(world.push(world.commit()), inputs=inputs, STANDIN_RESULT="fail")
+    assert result.success, result.log
+    assert result.outputs["result"] == "fail"
+    assert "::notice title=PKCS #11::Complete. To look at: test" in result.log
+    assert "::error" not in result.log and "::warning" not in result.log
+    assert "page.md" in artifact(world)
+    quiet = world.check(world.push(world.commit()), inputs=inputs)
+    assert quiet.success and "::notice" not in quiet.log
+
+
+@pytest.mark.parametrize("broken", [{"STANDIN_DIES": "1"}, {"STANDIN_RESULT": "error"}])
+def test_report_only_is_red_without_a_result(world, broken):
+    result = world.check(world.push(world.commit()), inputs={"report-only": "true"}, **broken)
+    assert not result.success
+    assert "::error" in result.log
+
+
+def test_report_only_is_red_after_an_incomplete_run(world):
+    sha = world.commit()
+    inputs = {"report-only": "true"}
+    settings = {"cancel_after": "running tests", "STANDIN_SECONDS": "60"}
+    result = world.check(world.push(sha), inputs=inputs, **settings)
+    assert result.outputs["incomplete"] == "true"
+    assert not result.success and "::error title=PKCS #11" in result.log
+
+
+@pytest.mark.parametrize(
+    ("inputs", "reason"),
+    [
+        ({"report-only": "yes"}, "report-only must be true or false"),
+        ({"report-only": "true", "require-baseline": "true"}, "cannot both be true"),
+    ],
+)
+def test_report_only_with_a_wrong_value_is_an_error(world, inputs, reason):
+    result = world.check(world.push(world.commit()), inputs=inputs)
+    assert not result.success and reason in result.outputs["headline"]
+    assert not world.calls()
+
+
 def test_each_input_reaches_the_checker_as_its_option(world):
     (world.workspace / "workers.toml").touch()
     given = {

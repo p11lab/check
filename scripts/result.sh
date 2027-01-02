@@ -19,14 +19,24 @@ fi
 if [[ -f "$results" ]]; then
   tr -d '\r' < "$results" >> "$GITHUB_OUTPUT"
   headline=$(sed -n 's/^headline=//p' "$results")
+  if [[ "$P11LAB_REPORT_ONLY" == true ]] && ! grep -Eq '^(result=error|incomplete=true)' "$results"; then
+    if ! grep -Eq '^(result=fail|review=true)' "$results"; then exit 0; fi
+    headline=$(sed -E 's/^CI (PASS|FAIL)//; s/^ (-|·) REVIEW//; s/^ (-|·) //' <<< "$headline")
+    printf '::notice title=PKCS #11::Complete. To look at: %s\n' "${headline//%/%25}"
+    exit 0
+  fi
   kind=error
   if grep -q '^result=pass' "$results"; then kind=warning; fi
   if [[ "$kind" == error ]] || grep -q '^review=true' "$results"; then
     printf '::%s title=PKCS #11::%s\n' "$kind" "${headline//%/%25}"
   fi
+  # The step before has not stopped the job.
+  if [[ "$P11LAB_REPORT_ONLY" == true ]]; then exit 1; fi
   exit 0
 fi
 output result error
 output incomplete true
-output headline "${P11LAB_ERROR:-pkcs11-check ended without a result: see the log of its step}"
+reason="pkcs11-check ended without a result: see the log of its step"
+if [[ -z "$P11LAB_ERROR" ]]; then printf '::error title=p11lab/check::%s\n' "$reason"; fi
+output headline "${P11LAB_ERROR:-$reason}"
 exit 2

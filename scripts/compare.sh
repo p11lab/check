@@ -6,6 +6,7 @@ if [[ -n "$P11LAB_REPORTS" && -n "$P11LAB_ARTIFACTS" || -z "$P11LAB_REPORTS$P11L
   fail "set reports or artifacts, one of them"
 fi
 
+check_report_only
 arguments=(compare)
 add_inputs
 add_folder() {

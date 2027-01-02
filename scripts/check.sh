@@ -7,6 +7,7 @@ if [[ -n "$P11LAB_PIN" ]]; then export P11TEST_PIN="$P11LAB_PIN"; fi
 if [[ -n "$P11LAB_SO_PIN" ]]; then export P11TEST_SO_PIN="$P11LAB_SO_PIN"; fi
 unset P11LAB_PIN P11LAB_SO_PIN
 
+check_report_only
 arguments=(ci --known-failures-starter)
 add_inputs
 add_report baseline "$P11LAB_BASELINE_DIR" "no saved report of this revision"

@@ -56,6 +56,7 @@ Only `module` is needed.
 | `profile` | `full` also measures what each mechanism does |
 | `fetch-data`, `data-dir` | Known-answer vectors: `all` or names such as `wycheproof cctv`, or your own folder |
 | `fail-on-findings` | What makes the step red: `auto` (default), `true` or `false`, see "What the results mean" |
+| `report-only` | `true`: the step is green when the run is complete, whatever it found. For jobs that only collect |
 | `known-failures` | List of reviewed failures and deviations, which are then no news. Each report has a `known-failures.toml` to start from |
 | `baseline`, `since` | Earlier reports to compare with, see below |
 | `require-baseline`, `save-baseline` | `true` fails without a usable baseline; `auto`, `true` or `false` for saving |
@@ -92,6 +93,10 @@ still found.
 A warning is a green step with `review` = `true`. GitHub shows the heading beside the run, and the
 page says what to look at. The page has the causes of the failures and of the deviations, because
 many tests can show one fault.
+
+With `report-only: "true"` the action only collects: the step is green when the run is complete, also
+with failures and crashes. An incomplete run and an error stay red. The output `result` still says
+`fail`. Use it for the builds of a matrix, and let `p11lab/check/compare` decide or show.
 
 After 10 crashes in one test file, the rest of that file is left out and the run is incomplete. To
 run everything, set `P11TEST_MAX_CRASHES_PER_FILE: "0"` in the `env` of the step.
@@ -172,8 +177,9 @@ on the step of the action itself, GitHub leaves no time to upload.
 
 The page has one column for each build, in the order of `expected` or of `reports`. With two builds,
 put the older one first: the page begins with what passed there and does not pass with the other one.
-It only shows differences. If worse results have to make the job red, give `baseline` instead, as
-below. Both reports then need the same `id`.
+It only shows differences. With `report-only: "true"` it is green as soon as all reports are there
+and complete. If worse results have to make the job red, give `baseline` instead, as below. Both
+reports then need the same `id`.
 
 ```yaml
       - uses: p11lab/check/compare@v1
@@ -190,9 +196,9 @@ build needs `actions/cache/restore`, and `actions/cache/save` before the check, 
 is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not `success`. If all
 reports are there and one of them is red, that explains a failed job, and the page is complete. Instead
 of these two, a single report can have `baseline`, `since` and `require-baseline`, with the folders
-of earlier reports. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
-work as above, and so do `result`, `headline`, `review`, `incomplete`, `regressions`, `report-dir` and
-`artifact-url`.
+of earlier reports. `known-failures`, `fail-on-findings`, `report-only`, `summary`, `artifact-name`
+and `checker` work as above, and so do `result`, `headline`, `review`, `incomplete`, `regressions`,
+`report-dir` and `artifact-url`.
 
 If a workflow calls the same reusable workflow twice, give each call its own `id`.
 

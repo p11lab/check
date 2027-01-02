@@ -65,6 +65,11 @@ inputs:
       auto fails for what is worse than the baseline, true also for each failed test, false for
       neither. Deviations that are not worse than before never fail the step, but give a warning.
     default: auto
+  report-only:
+    description: >-
+      true collects: the step is green when the run is complete, whatever it found. Only an
+      incomplete run and an error are red then.
+    default: "false"
   baseline:
     description: Earlier report that decides, as base, branch:NAME, tag:NAME, release, release:X.Y.x or a folder.
     default: ""
@@ -241,8 +246,11 @@ runs:
     # Without always(): a cancelled job has to stop this step. The steps after it have it.
     - name: Run pkcs11-check
       id: run
+      # The step "Result" decides then.
+      continue-on-error: ${{ inputs.report-only == 'true' }}
       shell: bash
       env:
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
         P11LAB_PROGRAMS: ${{ steps.checker.outputs.programs }}
         P11LAB_CHECKER: ${{ inputs.checker }}
         P11LAB_PIN: ${{ inputs.pin }}
@@ -290,6 +298,7 @@ runs:
       if: ${{ always() }}
       shell: bash
       env:
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
         P11LAB_REPORT_DIR: ${{ steps.prepare.outputs.report-dir }}
         P11LAB_ERROR: ${{ steps.prepare.outputs.error || steps.checker.outputs.error || steps.run.outputs.error }}
         # To make the page of a run that was cancelled before it had one.
