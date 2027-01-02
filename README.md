@@ -105,6 +105,13 @@ To make it red, either
   either, is red;
 - or set a `baseline`: what got worse is red. With `require-baseline: "true"`, a missing one is too.
 
+**A new version of the checker makes the baseline useless for a while.** The action takes the newest
+checker, and reports of two versions are not compared, because the tests and their verdicts differ.
+Until your branch has a report of the new version, `auto` is green with `REVIEW` and `NOT COMPARED`,
+also if your module got worse. A crash or an incomplete run is red all the same. To be strict there
+too, use `known-failures`, which works with each version, or `require-baseline: "true"`, or keep one
+version with `checker: pkcs11-check==0.5.2` and raise it yourself.
+
 ## Outputs
 
 `result` (`pass`, `fail`, `error`), `headline`, `review` (`true`: green, but look at it),
