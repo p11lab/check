@@ -82,6 +82,8 @@ def test_report_only_is_green_when_the_run_is_complete(world):
     assert result.success, result.log
     assert result.outputs["result"] == "fail"
     assert "::notice title=PKCS #11::Complete. To look at: test" in result.log
+    # A step that fails has a red note of GitHub beside the run, also if the job goes on.
+    assert "failure" not in result.steps.values()
     assert "::error" not in result.log and "::warning" not in result.log
     assert "page.md" in artifact(world)
     quiet = world.check(world.push(world.commit()), inputs=inputs)

@@ -23,6 +23,15 @@ SIGNS = {
     "not run": "– not run",
     "not offered": "– not offered",
 }
+#: What the profile says of an operation, the worst first.
+MEASURED = {
+    "wrong": "❌",
+    "refused": "⛔",
+    "right, some refused": "☑️",
+    "worked, not checked": "➖",
+    "worked": "✅",
+    "right": "✅",
+}
 LEGEND = (
     "✅ passed · ❌ failed · 💥 crashed · ⏱️ no answer in time · ⚠️ deviation from the standard · "
     "– not run or not offered"
@@ -48,7 +57,7 @@ IN_TABLES = (
     "different",
     "not-run",
 )
-MORE = "Each deviation, measurement and fact of a build is in `page.md` of the full report."
+MORE = "Each deviation of a build, and all that was measured, is in `page.md` of the full report."
 COMPLETE = (
     "**Complete: all tests of these builds ran to the end.** "
     "This page shows what they found and does not judge it."
@@ -62,6 +71,8 @@ NO_FAMILY = "Not about one mechanism"
 ROWS, NAMES, LETTERS = 60, 4, 180
 #: For tests that one build passed and the other one did not run.
 FEW_ROWS = 10
+#: For the open tables of the profile and of the facts.
+MEASUREMENTS = 20
 
 _CODES = re.compile(r"\['(CKR_\w+(?:', 'CKR_\w+)*)'\]")
 _NAME = re.compile(r"\b(C(?:K[A-Z])?_\w+)")
@@ -105,7 +116,9 @@ def listed(names, most=NAMES):
 
 
 def mechanisms_of(row, most=NAMES):
-    return listed([code(name.removeprefix("CKM_")) for name in sorted(row["mechanisms"])], most)
+    return listed(
+        [code(name.removeprefix("CKM_")) for name in sorted(row.get("mechanisms", []))], most
+    )
 
 
 def test_name(test):
@@ -139,9 +152,16 @@ class Page:
         if not order:
             self.builds = given
         results = {name: read(folders[name] / "results.json") for name in order if name in folders}
-        self.modules = {
-            name: (one.get("provenance") or {}).get("module") or {} for name, one in results.items()
+        provenance = {name: one.get("provenance") or {} for name, one in results.items()}
+        self.calls = {
+            name: calls(one, read(folders[name] / "profile/results.json"))
+            for name, one in results.items()
         }
+        self.modules = {name: one.get("module") or {} for name, one in provenance.items()}
+        self.tested = [
+            self.how(one.get("facts") or {}, provenance.get(name, {}).get("test_data") or [])
+            for name, one in self.builds.items()
+        ]
         self.names = [name for name in self.builds if name in self.compared.get("builds", [])]
         self.libraries = {name: self.library(name) for name in self.builds}
         versions = set(self.libraries.values())
@@ -155,6 +175,25 @@ class Page:
         found = self.modules.get(name, {}).get("crypto_libraries") or []
         texts = (f"{one.get('name', '')} {one.get('version', '')}".strip() for one in found)
         return ", ".join(dict.fromkeys(texts))
+
+    @staticmethod
+    def how(facts, data):
+        """Which tests ran, and with what."""
+        chosen = facts.get("selection") or {}
+        only = [f"{key} {chosen[key]}" for key in ("marker", "match") if chosen.get(key)]
+        known = sorted(one["name"] for one in data if one.get("present"))
+        workers = facts.get("workers") or 1
+        profile = facts.get("profile") or "off"
+        parts = [
+            "only " + ", ".join(only) if only else "all tests",
+            "without slow tests" if chosen.get("skip_slow") else "",
+            "with destructive tests" if chosen.get("destructive") else "",
+            "known answers: " + (", ".join(known) or "only the built-in ones") if data else "",
+            f"{workers} worker" + ("" if workers == 1 else "s"),
+            "no behaviour profile" if profile == "off" else f"behaviour profile: {profile}",
+            f"pkcs11-check {facts['checker']}" if facts.get("checker") else "",
+        ]
+        return plain(" · ".join(filter(None, parts)))
 
     def row(self, given):
         """A difference with one answer for each build. None if no build ran these tests."""
@@ -230,7 +269,7 @@ class Page:
     def result(self):
         """What the checker decided, and each reason that is in none of the tables."""
         if self.only and not self.found.get("incomplete"):
-            return [COMPLETE, ""]
+            return [COMPLETE, "", *self.work()]
         good = self.found.get("result") == "pass"
         text = {"pass": "PASS", "fail": "FAIL"}.get(self.found.get("result"), "ERROR")
         if self.found.get("incomplete"):
@@ -242,7 +281,21 @@ class Page:
             for one in self.found.get("points", [])
             if one["kind"] not in IN_TABLES and one["level"] != "note"
         ]
-        return [*lines, *(f"- {plain(one['text'])}" for one in points), *([""] if points else [])]
+        reasons = [f"- {plain(one['text'])}" for one in points]
+        return [*lines, *reasons, *([""] if points else []), *self.work()]
+
+    def work(self):
+        """How much was done, in one line."""
+        if not any(self.calls.values()):
+            return []
+        ran = sum(
+            (one.get("counts") or {}).get(key) or 0
+            for one in self.builds.values()
+            for key in ("passed", *PROBLEMS)
+        )
+        known = [self.calls.get(name) or (0, False) for name in self.builds]
+        total = calls_text(sum(one[0] for one in known), all(one[1] for one in known))
+        return [f"{tests_text(ran)} ran and made {total} calls to the modules.", ""]
 
     def numbers(self):
         builds = self.builds
@@ -267,6 +320,8 @@ class Page:
             rows.append(
                 ["crypto library", *(plain(self.libraries[name]) or "–" for name in builds)]
             )
+        if len(set(self.tested)) > 1:
+            rows.append(["how it was tested", *self.tested])
         offered = [len(self.modules.get(name, {}).get("mechanism_info") or {}) for name in builds]
         if any(offered):
             rows.append(["mechanisms", *(f"{one:,}" if one else "–" for one in offered)])
@@ -280,6 +335,8 @@ class Page:
             title = f"tests that end differently than with {plain(first)}"
             rows.append([title, *(cells.get(name, "–") for name in builds)])
         lines = table(["", *map(plain, builds)], rows)
+        if len(set(self.tested)) == 1:
+            lines += [f"How it was tested: {self.tested[0]}", ""]
         green = [one for one in builds.values() if one["result"] == "pass"]
         if (
             not self.only
@@ -399,6 +456,39 @@ class Page:
                 )
         return lines if groups else []
 
+    def behaviour(self):
+        """What the profile measured, and what the modules say of themselves."""
+        rows = []
+        for row in self.compared.get("differences", []):
+            if row["source"] == "profile":
+                answers = {name: one for one in row["answers"] for name in one["builds"]}
+                words = [answers.get(name, {}).get("result", "") for name in self.names]
+                cells = [self.measured(answers.get(name, {})) for name in self.names]
+                place = min(list(MEASURED).index(one) if one in MEASURED else 9 for one in words)
+                rows.append((place, [mechanisms_of(row), plain(row["what"]), *cells]))
+        rows.sort()
+        lines = []
+        if rows:
+            head = ["mechanism", "operation", *self.heads]
+            title = "#### What the profile measured differently"
+            lines += [title, "", *table(head, [one[1] for one in rows], MEASUREMENTS)]
+        facts = []
+        for one in self.compared.get("facts", []):
+            answers = {name: a["result"] for a in one["answers"] for name in a["builds"]}
+            what = " · ".join(filter(None, [mechanisms_of(one), plain(one["what"])]))
+            facts.append([what, *(plain(answers.get(name, "–")) for name in self.names)])
+        if facts:
+            title = "#### What the modules say of themselves"
+            lines += [title, "", *table(["", *self.heads], facts, MEASUREMENTS)]
+        return lines
+
+    @staticmethod
+    def measured(answer):
+        word = answer.get("result", "–")
+        codes = "<br>".join(code(one) for one in answer.get("answers", []))
+        text = " ".join(filter(None, [MEASURED.get(word), plain(word)]))
+        return f"{text}<br>{codes}" if codes else text
+
     def only_some(self):
         offers = [
             [
@@ -448,11 +538,23 @@ class Page:
             *self.alike(),
             *self.where(),
             *self.what(),
+            *self.behaviour(),
             *self.only_some(),
             *self.common(),
             MORE,
         ]
         return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def calls(*results):
+    """The calls of the tests and of the profile, and whether each process could tell its own."""
+    counted = [one["call_counters"] for one in results if one.get("call_counters")]
+    total = sum(one.get("total_calls") or 0 for one in counted)
+    return (total, all(one.get("complete") for one in counted)) if total else None
+
+
+def calls_text(number, exact):
+    return f"{number:,}" if exact else f"at least {number:,}"
 
 
 def number_of(rows):

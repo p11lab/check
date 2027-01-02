@@ -246,8 +246,6 @@ runs:
     # Without always(): a cancelled job has to stop this step. The steps after it have it.
     - name: Run pkcs11-check
       id: run
-      # The step "Result" decides then.
-      continue-on-error: ${{ inputs.report-only == 'true' }}
       shell: bash
       env:
         P11LAB_REPORT_ONLY: ${{ inputs.report-only }}

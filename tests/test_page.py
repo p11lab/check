@@ -75,7 +75,12 @@ def make(tmp_path):
             own = {"facts": {"variant_id": name}}
             (folder / "ci.json").write_text(json.dumps(own), encoding="utf-8")
             module = {"crypto_libraries": [library], "mechanism_info": {"CKM_AES_CBC": {}}}
-            results = {"provenance": {"module": module}}
+            data = [{"name": "wycheproof", "present": True}, {"name": "acvp", "present": True}]
+            data += [{"name": "cctv", "present": False}]
+            results = {
+                "provenance": {"module": module, "test_data": data},
+                "call_counters": {"total_calls": 620000, "complete": name != "two"},
+            }
             (folder / "results.json").write_text(json.dumps(results), encoding="utf-8")
         environment = {
             "P11LAB_REPORT_DIR": str(report),
@@ -245,6 +250,41 @@ def test_report_only_shows_results_and_judges_nothing(make):
     assert "Complete: all" not in page
 
 
+def test_the_page_says_what_was_tested(make):
+    """Workers, known answers and the profile: people ask for it."""
+    found = comparison("one", "two")
+    facts = {"workers": 3, "profile": "full", "checker": "0.5.2", "selection": {"marker": None}}
+    for one in found["builds"]:
+        one["facts"] = dict(facts)
+    libraries = {name: {"name": "OpenSSL", "version": "3.5"} for name in ("one", "two")}
+    page = make(found, libraries=libraries)
+    told = "all tests · known answers: acvp, wycheproof · 3 workers · behaviour profile: full"
+    assert f"How it was tested: {told} · pkcs11-check 0.5.2" in page
+    chosen = {"marker": "smoke", "match": "a|b", "skip_slow": True}
+    found["builds"][1]["facts"] |= {"selection": chosen, "profile": "off"}
+    page = make(found, libraries=libraries)
+    assert "How it was tested:" not in page
+    assert (
+        f"| how it was tested | {told} · pkcs11-check 0.5.2 | only marker smoke, match a\\|b"
+        in page
+    )
+    assert "without slow tests · known answers: acvp, wycheproof · 3 workers · no" in page
+
+
+def test_the_calls_show_how_much_was_done(make, tmp_path):
+    libraries = {name: {"name": "OpenSSL", "version": "3.5"} for name in ("one", "two")}
+    found = comparison("one", "two")
+    assert "calls to the module" not in make(found)
+    make(found, libraries=libraries)
+    profile = tmp_path / "downloads/report-one/profile"
+    profile.mkdir()
+    counted = {"call_counters": {"total_calls": 1000, "complete": True}}
+    (profile / "results.json").write_text(json.dumps(counted), encoding="utf-8")
+    page = make(found, libraries=libraries)
+    # A process that crashed can have made more calls than it could tell.
+    assert "18,010 tests ran and made at least 1,241,000 calls to the modules." in page
+
+
 def test_an_expected_build_without_a_report_has_no_column(make):
     page = make(comparison("one", "two", result="fail"), expected='["nss", "two", "one"]')
     assert "| | two | one |" in page
@@ -275,6 +315,39 @@ def test_problems_of_all_builds_are_named_too(make):
     assert "<b>Failures that all builds have</b> · 1" in page
     assert "`page.md` of the full report" in page
     assert "| `ECDSA` | ❌ accepted a forged signature | 2 | `a.py::forged` |" in page
+
+
+def test_what_the_profile_measured_is_an_open_table(make):
+    def measured(what, mechanism, one, two):
+        row = difference(what, [], [mechanism], one=one, two=two)
+        return {**row, "source": "profile", "tests": None}
+
+    refused = {"answers": ["CKR_ARGUMENTS_BAD"]}
+    found = comparison(
+        "one",
+        "two",
+        differences=[
+            measured("encrypt", "RSA_PKCS_OAEP", ("right, some refused", refused), "right"),
+            measured("64 bits", "DES_ECB", ("refused", {}), "worked, not checked"),
+            measured("wrap", "AES_CBC", "wrong", "right"),
+        ],
+    )
+    found["comparison"]["facts"] = [
+        difference("Interfaces", [], [], one="none", two="PKCS#11 3.2"),
+        difference("key size", [], ["AES_CBC"], one="16 bytes", two="32 bytes"),
+    ]
+    page = make(found)
+    rows = [
+        "| mechanism | operation | one | two |",
+        "| `AES_CBC` | wrap | ❌ wrong | ✅ right |",
+        "| `DES_ECB` | 64 bits | ⛔ refused | ➖ worked, not checked |",
+        "| `RSA_PKCS_OAEP` | encrypt | ☑️ right, some refused<br>`CKR_ARGUMENTS_BAD` | ✅ right |",
+        "| Interfaces | none | PKCS\\#11 3.2 |",
+        "| `AES_CBC` · key size | 16 bytes | 32 bytes |",
+    ]
+    places = [page.index(row) for row in rows]
+    assert places == sorted(places)
+    assert "<details" not in page
 
 
 def test_mechanisms_and_tests_of_only_some_builds(make):
@@ -326,6 +399,7 @@ def test_the_compare_action_can_be_report_only(world):
     assert result.success, result.log
     assert result.outputs["result"] == "fail"
     assert "**Complete: all tests" in result.summary and "FAIL" not in result.summary
+    assert "failure" not in result.steps.values()
     job = world.job(github, name="compare")
     missing = inputs | {"expected": '["one", "two", "three"]', "jobs-result": "failure"}
     assert job.run(COMPARE, missing, "__p11lab_check_compare").outputs["result"] == "fail"

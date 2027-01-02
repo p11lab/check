@@ -64,6 +64,26 @@ check_report_only() {
   esac
 }
 
+# run_checker PROGRAM ARGUMENT...: it takes the place of this shell. With report-only, exit code 1
+# (findings, or not complete) is left to the step "Result", because GitHub puts a red note beside
+# a run for each step that fails. Then this shell stays, and passes on the signals of a cancelled run.
+run_checker() {
+  local child status
+  if [[ "$P11LAB_REPORT_ONLY" != true ]]; then exec "$@"; fi
+  set -m # or the checker would not see SIGINT
+  "$@" &
+  child=$!
+  trap 'kill -INT "$child" || true' INT
+  trap 'kill -TERM "$child" || true' TERM
+  while true; do
+    status=0
+    wait "$child" || status=$?
+    if ! kill -0 "$child" 2> /dev/null; then break; fi
+  done
+  if [[ "$status" == 1 ]]; then exit 0; fi
+  exit "$status"
+}
+
 # add_report KIND FOLDER REASON: an earlier report, or why it is not there.
 add_report() {
   if [[ -z "$2" ]]; then

@@ -64,6 +64,7 @@ def write_report(
         for x in (f"CI {'PASS' if result == 'pass' else 'FAIL'}", told, variant, base, detail)
         if x
     )
+    headline = os.environ.get("STANDIN_HEADLINE", headline)
     values = {"result": result, "incomplete": str(interrupted).lower(), "regressions": "0"}
     values |= {"finished": str(finished).lower(), "review": str(review).lower()}
     values |= dict.fromkeys(COUNTS, "1")

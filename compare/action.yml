@@ -109,8 +109,6 @@ runs:
 
     - name: Compare the reports
       id: run
-      # The step "Result" decides then.
-      continue-on-error: ${{ inputs.report-only == 'true' }}
       shell: bash
       env:
         P11LAB_REPORT_ONLY: ${{ inputs.report-only }}

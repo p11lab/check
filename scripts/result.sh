@@ -22,7 +22,11 @@ if [[ -f "$results" ]]; then
   if [[ "$P11LAB_REPORT_ONLY" == true ]] && ! grep -Eq '^(result=error|incomplete=true)' "$results"; then
     if ! grep -Eq '^(result=fail|review=true)' "$results"; then exit 0; fi
     headline=$(sed -E 's/^CI (PASS|FAIL)//; s/^ (-|·) REVIEW//; s/^ (-|·) //' <<< "$headline")
-    printf '::notice title=PKCS #11::Complete. To look at: %s\n' "${headline//%/%25}"
+    text="Complete. To look at: $headline"
+    if [[ "$headline" == *" builds complete"* ]]; then
+      text="Complete: ${headline%% builds complete*} builds. See the page of this run"
+    fi
+    printf '::notice title=PKCS #11::%s\n' "${text//%/%25}"
     exit 0
   fi
   kind=error

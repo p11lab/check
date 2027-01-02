@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def main():
     print("compared", *found, *problems)
     return write_report(
         options.output_dir,
-        result="fail" if problems else "pass",
+        result="fail" if problems else os.environ.get("STANDIN_RESULT", "pass"),
         variant=" ".join(sorted(found)),
         detail=detail,
         **kinds,

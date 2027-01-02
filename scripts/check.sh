@@ -12,4 +12,4 @@ arguments=(ci --known-failures-starter)
 add_inputs
 add_report baseline "$P11LAB_BASELINE_DIR" "no saved report of this revision"
 add_report since "$P11LAB_SINCE_DIR" "no saved report of this revision"
-exec "$P11LAB_PROGRAMS/pkcs11-check" "${arguments[@]}"
+run_checker "$P11LAB_PROGRAMS/pkcs11-check" "${arguments[@]}"

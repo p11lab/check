@@ -35,4 +35,4 @@ for report in "${downloads[@]}"; do
 done
 ((${#arguments[@]} > options)) || fail "no artifact of this run matches $P11LAB_ARTIFACTS"
 
-exec "$P11LAB_PROGRAMS/pkcs11-check-report" "${arguments[@]}"
+run_checker "$P11LAB_PROGRAMS/pkcs11-check-report" "${arguments[@]}"

@@ -144,3 +144,16 @@ def test_what_to_compare_has_to_be_clear(world):
         assert words in result.summary
         assert result.outputs["result"] == "error"
     assert not world.calls("compare")
+
+
+def test_the_note_of_a_collection_names_the_builds_and_no_failed_one(world):
+    """ "3 builds failed" beside a green job is not what the reader sees on the page."""
+    github = legs(world, "openssl", "botan")
+    headline = "CI FAIL - 2 of 2 builds complete - 1 build failed: botan - 5 failures in 2 builds"
+    job = world.job(github, name="compare", STANDIN_RESULT="fail", STANDIN_HEADLINE=headline)
+    inputs = {"checker": "installed", "artifacts": "pkcs11-*", "report-only": "true"}
+    result = job.run(COMPARE, inputs, "__p11lab_check_compare")
+    assert result.success, result.log
+    assert (
+        "::notice title=PKCS #11::Complete: 2 of 2 builds. See the page of this run" in result.log
+    )
