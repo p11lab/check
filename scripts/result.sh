@@ -19,7 +19,7 @@ fi
 if [[ -f "$results" ]]; then
   tr -d '\r' < "$results" >> "$GITHUB_OUTPUT"
   headline=$(sed -n 's/^headline=//p' "$results")
-  if [[ "$P11LAB_REPORT_ONLY" == true ]] && ! grep -Eq '^(result=error|incomplete=true)' "$results"; then
+  if only_collected "$results"; then
     if ! grep -Eq '^(result=fail|review=true)' "$results"; then exit 0; fi
     headline=$(sed -E 's/^CI (PASS|FAIL)//; s/^ (-|·) REVIEW//; s/^ (-|·) //' <<< "$headline")
     text="Complete. To look at: $headline"

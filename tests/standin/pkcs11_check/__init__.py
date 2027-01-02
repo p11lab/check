@@ -82,7 +82,8 @@ def write_report(
         "facts": {"variant_id": variant},
         **json.loads(os.environ.get("STANDIN_COMPARISON", "{}")),
     }
-    page = "\n".join(x for x in (f"# {headline}", base_words, old_words) if x) + "\n"
+    more = os.environ.get("STANDIN_PAGE")
+    page = "\n".join(x for x in (f"# {headline}", base_words, old_words, more) if x) + "\n"
     for name, text in {
         "ci.json": json.dumps(decision),
         "outputs.txt": "".join(f"{k}={v}\n" for k, v in values.items()),

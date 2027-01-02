@@ -90,6 +90,39 @@ def test_report_only_is_green_when_the_run_is_complete(world):
     assert quiet.success and "::notice" not in quiet.log
 
 
+def test_the_page_of_a_collection_says_complete_and_blocks_nothing(world):
+    """ "CI FAIL" on the page of a green job would leave the reader with two answers."""
+    settings = {"STANDIN_RESULT": "fail", "STANDIN_PAGE": "- **blocks**: 1 test crashed"}
+    sha = world.commit()
+    result = world.check(world.push(sha), inputs={"report-only": "true"}, **settings)
+    assert result.summary.startswith("# Complete - ") and "CI FAIL" not in result.summary
+    assert "- to look at: 1 test crashed" in result.summary and "blocks" not in result.summary
+    strict = world.check(world.push(sha), **settings)
+    assert strict.summary.startswith("# CI FAIL") and "**blocks**" in strict.summary
+
+
+def test_only_families_with_something_wrong_or_refused_are_open(world):
+    page = [
+        "<details><summary>Module and token</summary>",
+        "<details><summary>Mechanisms</summary>",
+        "<details><summary><b>AES</b> · 11 · ✅ 20 ❌ 1 · 6 with failed tests</summary>",
+        "<details><summary><b>RSA</b> · 25 · ✅ 51 ☑️ 4 · 2 with failed tests</summary>",
+        "<details><summary><b>DES and 3DES</b> · 14 · ✅ 12 ⛔ 16</summary>",
+        "<details><summary><b>Digests</b> · 10 · ✅ 10</summary>",
+    ]
+    result = world.check(world.push(world.commit()), STANDIN_PAGE="\n".join(page))
+    lines = [line for line in result.summary.splitlines() if line.startswith("<details")]
+    assert [line.startswith("<details open>") for line in lines] == [
+        False,
+        True,
+        True,
+        False,
+        True,
+        False,
+    ]
+    assert [line.replace("<details open>", "<details>") for line in lines] == page
+
+
 @pytest.mark.parametrize("broken", [{"STANDIN_DIES": "1"}, {"STANDIN_RESULT": "error"}])
 def test_report_only_is_red_without_a_result(world, broken):
     result = world.check(world.push(world.commit()), inputs={"report-only": "true"}, **broken)

@@ -366,4 +366,5 @@ runs:
         P11LAB_REPORT_DIR: ${{ steps.prepare.outputs.report-dir }}
         P11LAB_HEADLINE: ${{ steps.result.outputs.headline }}
         P11LAB_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        P11LAB_REPORT_ONLY: ${{ inputs.report-only }}
       run: bash "$GITHUB_ACTION_PATH/scripts/summary.sh"

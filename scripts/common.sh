@@ -64,6 +64,12 @@ check_report_only() {
   esac
 }
 
+# only_collected RESULTS: with report-only, whether the run is complete, so that nothing is judged.
+only_collected() {
+  [[ "${P11LAB_REPORT_ONLY:-}" == true && -f "$1" ]] &&
+    ! grep -Eq '^(result=error|incomplete=true)' "$1"
+}
+
 # run_checker PROGRAM ARGUMENT...: it takes the place of this shell. With report-only, exit code 1
 # (findings, or not complete) is left to the step "Result", because GitHub puts a red note beside
 # a run for each step that fails. Then this shell stays, and passes on the signals of a cancelled run.
