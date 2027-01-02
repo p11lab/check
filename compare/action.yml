@@ -134,6 +134,19 @@ runs:
         echo 'This is a comparison, not the report of one build.' > "$P11LAB_REPORT_DIR/comparison.txt"
         bash "$GITHUB_ACTION_PATH/../scripts/result.sh"
 
+    - name: Put the builds side by side
+      if: ${{ always() && steps.checker.outputs.programs != '' && inputs.summary != 'false' }}
+      shell: bash
+      env:
+        P11LAB_PROGRAMS: ${{ steps.checker.outputs.programs }}
+        P11LAB_CHECKER: ${{ inputs.checker }}
+        P11LAB_REPORT_DIR: ${{ steps.prepare.outputs.folder }}/report
+        P11LAB_REPORTS: ${{ inputs.reports }}
+        P11LAB_DOWNLOADS: ${{ steps.prepare.outputs.folder }}/downloads
+        P11LAB_EXPECTED: ${{ inputs.expected }}
+        P11LAB_SUMMARY: ${{ inputs.summary }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/page.sh"
+
     - name: Upload the comparison
       id: upload
       if: ${{ always() && steps.prepare.outputs.folder != '' }}

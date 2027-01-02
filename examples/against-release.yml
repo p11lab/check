@@ -1,4 +1,4 @@
-# Builds the last release and your branch in the same run, and shows what changed between them.
+# Builds the last release and your branch in the same run, and shows both side by side.
 name: PKCS11 since the release
 on:
   workflow_dispatch:
@@ -28,7 +28,7 @@ jobs:
         run: ./ci/build-and-prepare.sh # your script, here it makes build/libsofthsm2.so
       - uses: p11lab/check@v1
         with:
-          id: module # the same for both: only then they are compared
+          id: ${{ matrix.name }} # the name on the page
           artifact-name: report-${{ matrix.name }}
           module: build/libsofthsm2.so
           pin: ${{ env.TEST_PIN }}
@@ -41,16 +41,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: report-release
-          path: release
-      - uses: actions/download-artifact@v8
-        with:
-          name: report-branch
-          path: branch
       - uses: p11lab/check/compare@v1
         with:
-          reports: branch
-          baseline: ./release
-          require-baseline: "true"
+          artifacts: report-*
+          expected: '["release", "branch"]' # the older one first

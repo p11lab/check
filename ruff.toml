@@ -1,5 +1,5 @@
 line-length = 100
-src = ["tests"]
+src = ["tests", "scripts"]
 
 [lint]
 select = ["B", "E", "F", "I", "UP"]

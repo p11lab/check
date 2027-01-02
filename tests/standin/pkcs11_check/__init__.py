@@ -78,6 +78,8 @@ def write_report(
         "incomplete": interrupted,
         "regressions": 0,
         "provenance": {"sha": sha, "variant_id": variant},
+        "facts": {"variant_id": variant},
+        **json.loads(os.environ.get("STANDIN_COMPARISON", "{}")),
     }
     page = "\n".join(x for x in (f"# {headline}", base_words, old_words) if x) + "\n"
     for name, text in {

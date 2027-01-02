@@ -168,8 +168,12 @@ on the step of the action itself, GitHub leaves no time to upload.
 - **A matrix** runs all tests for each build. `p11lab/check/compare` then makes one page:
   [matrix.yml](examples/matrix.yml).
 - **A release and your branch**, both built in the same run:
-  [against-release.yml](examples/against-release.yml). Give both the same `id`, because reports with
-  different ones are not compared, and each its own `artifact-name`.
+  [against-release.yml](examples/against-release.yml).
+
+The page has one column for each build, in the order of `expected` or of `reports`. With two builds,
+put the older one first: the page begins with what passed there and does not pass with the other one.
+It only shows differences. If worse results have to make the job red, give `baseline` instead, as
+below. Both reports then need the same `id`.
 
 ```yaml
       - uses: p11lab/check/compare@v1
