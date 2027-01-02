@@ -353,9 +353,11 @@ def test_the_checker_has_a_python_with_its_openssl_inside(world):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the runner sends Ctrl+C there")
-def test_a_cancelled_job_still_publishes_its_report(world):
+@pytest.mark.parametrize("only", ["false", "true"])
+def test_a_cancelled_job_still_publishes_its_report(world, only):
     sha = world.commit()
-    result = world.check(world.push(sha), cancel_after="running tests", STANDIN_SECONDS="60")
+    settings = {"cancel_after": "running tests", "STANDIN_SECONDS": "60"}
+    result = world.check(world.push(sha), inputs={"report-only": only}, **settings)
     assert not result.success
     assert result.outputs["incomplete"] == "true"
     assert "interrupted" in result.summary
