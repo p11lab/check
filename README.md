@@ -167,6 +167,9 @@ on the step of the action itself, GitHub leaves no time to upload.
   results.
 - **A matrix** runs all tests for each build. `p11lab/check/compare` then makes one page:
   [matrix.yml](examples/matrix.yml).
+- **A release and your branch**, both built in the same run:
+  [against-release.yml](examples/against-release.yml). Give both the same `id`, because reports with
+  different ones are not compared, and each its own `artifact-name`.
 
 ```yaml
       - uses: p11lab/check/compare@v1
@@ -183,9 +186,7 @@ build needs `actions/cache/restore`, and `actions/cache/save` before the check, 
 is a JSON list of ids: a missing one fails. So does a `jobs-result` that is not `success`. If all
 reports are there and one of them is red, that explains a failed job, and the page is complete. Instead
 of these two, a single report can have `baseline`, `since` and `require-baseline`, with the folders
-of earlier reports. Two reports are compared only if they have the same `id`: to compare your branch
-with a release that you build in the same workflow, give both jobs one `id`, and each its own
-`artifact-name`. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
+of earlier reports. `known-failures`, `fail-on-findings`, `summary`, `artifact-name` and `checker`
 work as above, and so do `result`, `headline`, `review`, `incomplete`, `regressions`, `report-dir` and
 `artifact-url`.
 

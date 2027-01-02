@@ -1,0 +1,56 @@
+# Builds the last release and your branch in the same run, and shows what changed between them.
+name: PKCS11 since the release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: release, ref: v1.2.3 } # your last release
+          - { name: branch }
+    env:
+      TEST_PIN: "1234"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Build the module and make a token
+        run: ./ci/build-and-prepare.sh # your script, here it makes build/libsofthsm2.so
+      - uses: p11lab/check@v1
+        with:
+          id: module # the same for both: only then they are compared
+          artifact-name: report-${{ matrix.name }}
+          module: build/libsofthsm2.so
+          pin: ${{ env.TEST_PIN }}
+          summary: "false"
+
+  compare:
+    name: Since the release
+    needs: test
+    # The release can have failures of its own, and then its job is red.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: report-release
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: report-branch
+          path: branch
+      - uses: p11lab/check/compare@v1
+        with:
+          reports: branch
+          baseline: ./release
+          require-baseline: "true"
