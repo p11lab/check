@@ -6,8 +6,14 @@ set -euo pipefail
 export PYTHONSAFEPATH=1
 if [[ "${P11LAB_CHECKER:-}" != installed ]]; then unset PYTHONPATH PYTHONHOME; fi
 
-# A container job reads the checkout of another user.
-git() { command git -c safe.directory='*' "$@"; }
+# A container job reads the checkout of another user. Before 2.38, git takes the permission for
+# that only from a file, and before 2.32 only from one in HOME.
+git() {
+  local home="${RUNNER_TEMP:?}/p11lab-check/git"
+  mkdir -p "$home"
+  printf '[safe]\n\tdirectory = *\n' > "$home/.gitconfig"
+  HOME=$home GIT_CONFIG_GLOBAL=$home/.gitconfig command git "$@"
+}
 
 output() { printf '%s=%s\n' "$1" "${2//[$'\r\n']/ }" >> "$GITHUB_OUTPUT"; }
 

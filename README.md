@@ -80,7 +80,7 @@ Only `module` is needed.
 | Passed in the baseline, and now a failure, a deviation or skipped | red | red | warning |
 | Another failure, new or old, or without a baseline | warning | red | warning |
 | Another deviation, new or old, or without a baseline | warning | warning | warning |
-| A failed test that the list of `known-failures`, if you give one, does not have | red | red | warning |
+| A failed test that neither the list of `known-failures`, if you give one, nor the baseline has | red | red | warning |
 | A failure or deviation in that list | green | green | green |
 | A crash, a hang, a lost token or an incomplete run | red | red | red |
 
@@ -96,7 +96,8 @@ and accept can be added
 To make it red, either
 
 - set `fail-on-findings: "true"`: each failed test is red;
-- or give a list of `known-failures`: each failed test that is not in it is red;
+- or give a list of `known-failures`: each failed test that is not in it, and not in the baseline
+  either, is red;
 - or set a `baseline`: what got worse is red. With `require-baseline: "true"`, a missing one is too.
 
 ## Outputs
@@ -108,9 +109,9 @@ To make it red, either
 deviations.
 
 The report is uploaded after a failure too, and after a job that was cancelled or ran out of time.
-Such a run is `fail` and `incomplete`. If it had no time for its page, the next step makes it.
-For that, set `timeout-minutes` on the job: with a limit on the step of the action itself, GitHub
-leaves no time to upload.
+Such a run is `fail` or, if no test had ended yet, `error`, and it is `incomplete`. If it had no
+time for its page, the next step makes it. For that, set `timeout-minutes` on the job: with a limit
+on the step of the action itself, GitHub leaves no time to upload.
 
 ## Baselines
 

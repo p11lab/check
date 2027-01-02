@@ -116,6 +116,39 @@ def test_the_tested_revision_is_the_checkout_or_the_given_one(world):
 # PIN
 
 
+def git_of_another_user(world, *, reads):
+    """A git before 2.38 in a container: the checkout has another owner, and -c does not help."""
+    folder = world.temp.parent / "old-git"
+    folder.mkdir()
+    real = shutil.which("git")
+    program = folder / "git"
+    drop = 'if [[ "$1" == -c && "$2" == safe.directory=* ]]; then shift 2; fi\n'
+    answer = f'exec "{real}" "$@"\n' if reads else "exit 128\n"
+    program.write_text(
+        f"#!/usr/bin/env bash\nexport GIT_TEST_ASSUME_DIFFERENT_OWNER=1\n{drop}{answer}"
+    )
+    program.chmod(0o755)
+    return [folder, os.environ["PATH"]]
+
+
+def test_the_checkout_of_another_user_is_read_by_an_old_git(world):
+    built, event = world.commit(), world.commit()
+    world.git("checkout", "--quiet", built)
+    result = world.check(world.push(event), path=git_of_another_user(world, reads=True))
+    assert result.success, result.log
+    assert world.calls()[0]["options"]["sha"] == built
+
+
+def test_a_checkout_that_git_cannot_read_is_named(world):
+    """The commit of the event can be another one, so the report would have a wrong name."""
+    event = world.push(world.commit())
+    path = git_of_another_user(world, reads=False)
+    result = world.check(event, path=path)
+    assert not result.success and not world.calls()
+    assert "git cannot read the checkout" in result.outputs["headline"]
+    assert world.check(event, path=path, inputs={"sha": "a" * 40, "id": "given"}).success
+
+
 def test_an_empty_pin_leaves_that_of_the_caller_alone(world):
     world.check(world.push(world.commit()), P11TEST_PIN="from-job", P11TEST_SO_PIN="so-from-job")
     assert world.calls()[0]["pin"] == "from-job"

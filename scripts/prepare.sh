@@ -12,6 +12,9 @@ esac
 commit() { git rev-parse --verify --quiet --end-of-options "$1^{commit}" || true; }
 
 head=$(commit HEAD)
+if [[ -z "$head$P11LAB_SHA" && -e .git ]]; then
+  fail "git cannot read the checkout, so the tested commit is not known: give it as sha"
+fi
 tested=$(tr 'A-F' 'a-f' <<< "${P11LAB_SHA:-${head:-$GITHUB_SHA}}")
 [[ "$tested" =~ ^[0-9a-f]{40,64}$ ]] || fail "sha must be a complete commit SHA, not '$tested'"
 
